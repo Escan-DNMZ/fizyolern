@@ -47,6 +47,7 @@ const cloneMesh = (m, mat, data) => {
   c.userData = data || {};
   return c;
 };
+const MUSCLE_SHADE = { 1: COLORS.muscle, 2: 0xa63237, 3: 0x8f2c33 };
 const MULTI = [0xe4572e, 0x2563eb, 0x16a34a, 0xa259ff, 0xf3a712, 0xff6fb5, 0x0ea5e9, 0x8d6e63, 0x84cc16, 0x9333ea];
 
 // Spindelförmiger Muskelbauch entlang der y-Achse, Länge 1, Radius 1
@@ -277,7 +278,7 @@ export class Anatomy3D {
     this.controls.update();
 
     this.goal = null; // Kamerafahrt-Ziel
-    this.depth = 1; // 1 = alle Muskeln, 2 = ab mittlerer Schicht, 3 = nur tiefe Muskeln
+    this.depth = 1; // stufenlos 1–3: 1 = alle Muskeln, 2 = ab mittlerer Schicht, 3 = nur tiefe Muskeln
     this.focus = null; // aktiver Fokusmodus
     this.labels = [];
     this.onPart = () => {};
@@ -550,7 +551,8 @@ export class Anatomy3D {
       const group = new THREE.Group();
       group.userData = { id: s.id, kind };
       const sides = s.mid ? [1] : [1, -1];
-      const baseColor = COLORS[kind];
+      // tiefere Muskelschichten etwas dunkler, damit man beim Abblenden der oberen Schicht die Tiefe erkennt
+      const baseColor = kind === 'muscle' ? MUSCLE_SHADE[(MUSCLE3D[s.id] || {}).layer || 1] : COLORS[kind];
       const mat = new THREE.MeshStandardMaterial({ color: baseColor, roughness: kind === 'bone' ? 0.65 : 0.5, metalness: 0.0 });
       const tendonMat = new THREE.MeshStandardMaterial({ color: COLORS.tendon, roughness: 0.4 });
       if (kind === 'joint') { mat.transparent = true; mat.opacity = 0.6; }
@@ -583,26 +585,50 @@ export class Anatomy3D {
       const kind = g.userData.kind;
       if (this.focus) { g.visible = false; continue; } // im Fokusmodus zeigt nur focus.root etwas
       let vis = this.layers[kind];
-      if (kind === 'muscle' && ((MUSCLE3D[id] || {}).layer || 1) < this.depth && id !== sel) vis = false;
-      if (kind === 'muscle' && this.muscleOpacity <= 0.02) vis = false;
       if (this.isolated && sel) vis = id === sel || (kind === 'bone' && this.layers.bone);
       if (this.isolated && sel && id === sel) vis = true;
-      g.visible = vis;
-      const [mat, tendonMat] = g.userData.mats;
+      const [mat] = g.userData.mats;
       if (kind === 'muscle') {
-        const op = id === sel ? 1 : this.muscleOpacity;
-        for (const m of [mat, tendonMat]) {
-          m.transparent = op < 1;
-          m.opacity = op;
-          m.depthWrite = op >= 1;
-        }
+        // Muskeln blenden weich ein/aus (siehe _fade). Schicht-Regler: depth 1 → 2 blendet die oberflächliche
+        // Schicht stufenlos aus, 2 → 3 die mittlere; der gewählte Muskel bleibt immer voll sichtbar.
+        const peel = THREE.MathUtils.clamp(((MUSCLE3D[id] || {}).layer || 1) + 1 - this.depth, 0, 1);
+        g.userData.opT = !vis ? 0 : id === sel ? 1 : peel * this.muscleOpacity;
+        if (g.userData.op === undefined) g.userData.op = g.userData.opT;
+        this._fading = true;
+        continue;
       }
+      g.visible = vis;
       if (kind === 'bone' && this.isolated && sel && id !== sel) {
         mat.transparent = true; mat.opacity = 0.35; mat.depthWrite = false;
       } else if (kind === 'bone') {
         mat.transparent = false; mat.opacity = 1; mat.depthWrite = true;
       }
     }
+    if (!this.running) this._fade(1);
+  }
+
+  // Deckkraft der Muskeln schrittweise an den Zielwert angleichen (k = 1: sofort)
+  _fade(k) {
+    const now = performance.now();
+    const dt = Math.min(100, now - (this._fadeAt || now));
+    this._fadeAt = now;
+    if (!this._fading || this.focus) return;
+    if (k === undefined) k = 1 - Math.exp(-Math.max(dt, 8) / 90); // zeitbasiert: auf jedem Gerät gleich schnell (≈ 0,3 s)
+    let busy = false;
+    for (const g of this.byId.values()) {
+      if (g.userData.kind !== 'muscle' || g.userData.opT === undefined) continue;
+      const d = g.userData.opT - g.userData.op;
+      g.userData.op = Math.abs(d) < 0.01 || k >= 1 ? g.userData.opT : g.userData.op + d * k;
+      if (g.userData.op !== g.userData.opT) busy = true;
+      const op = g.userData.op;
+      g.visible = op > 0.02;
+      for (const m of g.userData.mats) {
+        m.transparent = op < 0.995;
+        m.opacity = op;
+        m.depthWrite = op >= 0.995;
+      }
+    }
+    this._fading = busy;
   }
 
   setLayer(kind, on) { this.layers[kind] = on; this.applyVisibility(); }
@@ -1398,6 +1424,7 @@ export class Anatomy3D {
         this.camera.position.setFromSpherical(cur).add(this.controls.target);
         if (this.camera.position.distanceTo(this.goal.pos) < 0.002) this.goal = null;
       }
+      this._fade();
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
       this.updateLabels();

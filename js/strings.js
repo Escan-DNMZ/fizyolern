@@ -376,6 +376,7 @@ addStrings({
   'hud.surface': ['Yüzey', 'Surface'],
   'hud.middle': ['Orta', 'Middle'],
   'hud.deep': ['Derin', 'Deep'],
+  'hud.peel': ['Katmanı soy', 'Peel layers'],
   'hud.opacity': ['Kas opaklığı', 'Muscle opacity'],
   'hud.exit': ['← Tüm vücut', '← Whole body'],
   'hud.front': ['Ön', 'Front'],

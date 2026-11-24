@@ -1788,10 +1788,15 @@ function setup3DControls() {
     e.currentTarget.classList.toggle('on', on);
     $('#hudMore').hidden = !on;
     viewer.applyViewOffset(); // Leiste ist jetzt höher/niedriger
+    $('.hud-side').style.top = on ? `${$('.hud-top').offsetHeight + 12}px` : ''; // Ansicht-Knöpfe unter die aufgeklappte Leiste
   });
   $('#opacity3d').addEventListener('input', (e) => viewer.setMuscleOpacity(+e.target.value));
+  // Schichten: Regler stufenlos (1–3), die drei Knöpfe springen auf die ganzen Stufen
+  const depthUi = (v) => $$('[data-depth]').forEach((x) => x.classList.toggle('on', +x.dataset.depth === Math.round(v)));
+  $('#depth3d').addEventListener('input', (e) => { viewer.setDepth(+e.target.value); depthUi(+e.target.value); });
   $$('[data-depth]').forEach((b) => b.addEventListener('click', () => {
-    $$('[data-depth]').forEach((x) => x.classList.toggle('on', x === b));
+    $('#depth3d').value = b.dataset.depth;
+    depthUi(+b.dataset.depth);
     viewer.setDepth(+b.dataset.depth);
   }));
   $('#focusExitBtn').addEventListener('click', exitFocus);
