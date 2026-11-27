@@ -33,8 +33,9 @@
   color-scheme: light dark;
 }
 /* dunkel: warmes Braun-Grau wie ein Zimmer bei Lampenlicht */
+/* automatisch nach dem Gerät – außer in den Einstellungen ist „hell“ gewählt (data-theme, siehe js/theme.js) */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #1f1b18;
     --card: #2a2521;
     --text: #ece4d8;
@@ -53,6 +54,27 @@
     --shadow: none;
   }
 }
+/* in den Einstellungen fest gewählt: gleiche Werte wie oben */
+:root[data-theme="dark"] {
+  --bg: #1f1b18;
+  --card: #2a2521;
+  --text: #ece4d8;
+  --muted: #b3a797;
+  --line: #3a332c;
+  --accent: #a9bd9a;
+  --accent-soft: #343a2c;
+  --on-accent: #1f1b18;
+  --good: #a9c79a;
+  --good-soft: #2f3a2a;
+  --bad: #e39a85;
+  --bad-soft: #40271f;
+  --warn: #dfb878;
+  --warn-soft: #3d3220;
+  --joint: #86aede;
+  --shadow: none;
+  color-scheme: dark;
+}
+:root[data-theme="light"] { color-scheme: light; }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }

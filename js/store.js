@@ -137,6 +137,7 @@ export function sanitize(raw) {
       classEnd: typeof set.classEnd === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(set.classEnd) ? set.classEnd : d.settings.classEnd,
       donusAfter: int(set.donusAfter, 0, 240, d.settings.donusAfter),
       ...(typeof set.oralText === 'boolean' ? { oralText: set.oralText } : {}),
+      ...(set.theme === 'light' || set.theme === 'dark' ? { theme: set.theme } : {}), // fehlt = wie das Gerät
     },
   };
 }

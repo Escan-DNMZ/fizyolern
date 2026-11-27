@@ -213,7 +213,7 @@ Much of the first year is homework like *"learn the pelvic landmarks and the hip
 The app is opened every day, often tired and on the way home. The current look, *Keten* (linen), is built for that:
 
 - a warm linen background with cream cards, and **one** accent colour, sage green; no neon, no gradients;
-- a warm dark theme (brown-grey, like a room in lamp light) that follows the phone's light/dark setting;
+- a warm dark theme (brown-grey, like a room in lamp light) that follows the phone's light/dark setting, or can be fixed to light or dark in the settings (Görünüm);
 - one clearly marked next step on the Today screen instead of a long list;
 - a floating, rounded tab bar with a soft field behind the active tab;
 - the **Atkinson Hyperlegible** font, large tap targets (≥ 40 px) and text contrast of at least 4.5 : 1 in both themes, checked screen by screen.

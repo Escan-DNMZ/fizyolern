@@ -443,6 +443,11 @@ addStrings({
   // ───── Einstellungen ─────
   'set.lang': ['Yardımcı dil', 'Helper language'],
   'set.langNote': ['Fachinhalte bleiben Deutsch · Mesleki içerik Almanca kalır; sadece açıklamalar ve arayüz değişir.', 'Fachinhalte bleiben Deutsch · Professional content stays German; only explanations and the interface change.'],
+  'set.theme': ['Görünüm', 'Appearance'],
+  'set.theme.auto': ['Otomatik', 'Automatic'],
+  'set.theme.light': ['☀️ Açık', '☀️ Light'],
+  'set.theme.dark': ['🌙 Koyu', '🌙 Dark'],
+  'set.themeNote': ['Otomatik: telefonun açık/koyu ayarını izler.', "Automatic: follows your phone's light/dark setting."],
   'set.goals': ['Günlük hedefler', 'Daily goals'],
   'set.cardsGoal': ['Kart tekrarı / gün', 'Card reviews / day'],
   'set.quizGoal': ['Test sorusu / tur', 'Quiz questions / round'],

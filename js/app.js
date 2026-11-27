@@ -1982,6 +1982,11 @@ function renderSettings() {
       <div class="chips">${Object.entries(LANGS).map(([k, v]) => `<button class="chip ${lang() === k ? 'on' : ''}" data-lang="${k}">${v.flag} ${v.name}</button>`).join('')}</div>
       <div class="muted" style="margin-top:8px">${t('set.langNote')}</div>
     </div>
+    <div class="section-title">${t('set.theme')}</div>
+    <div class="card small" style="margin-top:0">
+      <div class="chips">${['auto', 'light', 'dark'].map((k) => `<button class="chip ${(s.theme || 'auto') === k ? 'on' : ''}" data-theme-set="${k}">${t('set.theme.' + k)}</button>`).join('')}</div>
+      <div class="muted" style="margin-top:8px">${t('set.themeNote')}</div>
+    </div>
     <div class="section-title">${t('set.goals')}</div>
     <div class="list">
       <label><span class="grow">${t('set.cardsGoal')}</span><input type="number" min="1" max="200" id="cardsGoal" value="${s.cardsGoal}" style="width:80px"></label>
@@ -2040,6 +2045,13 @@ function renderSettings() {
     store.save();
     toast(t('savedPlain'));
   }));
+  $$('[data-theme-set]').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.themeSet;
+    if (k === 'auto') delete store.get().settings.theme; else store.get().settings.theme = k;
+    store.save();
+    applyTheme();
+    $$('[data-theme-set]').forEach((x) => x.classList.toggle('on', x === b));
+  }));
   $$('[data-lang]').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.lang === lang()) return;
     setLang(b.dataset.lang);
@@ -2064,6 +2076,7 @@ function renderSettings() {
       if (!store.looksLikeBackup(data)) throw new Error('format');
       store.replace(data); // prüft und bereinigt alle Felder
       applyStatic(); // Sprache der Sicherung
+      applyTheme();
       toast(t('set.backupLoaded'));
       renderSettings();
     } catch { toast(t('set.backupBad')); }
@@ -2116,7 +2129,7 @@ function renderSettings() {
   });
   $('#privClear').addEventListener('click', () => { clearPrivate(); refreshLessons(); toast(t('set.removed')); renderSettings(); });
   $('#resetBtn').addEventListener('click', () => {
-    if (confirm(t('set.confirmReset'))) { store.reset(); toast(t('set.resetDone')); location.hash = '#/bugun'; }
+    if (confirm(t('set.confirmReset'))) { store.reset(); applyTheme(); toast(t('set.resetDone')); location.hash = '#/bugun'; }
   });
   // Alles vom Gerät löschen: Fortschritt, Notion-Schlüssel, Notion-Daten, Offline-Dateien
   $('#wipeBtn').addEventListener('click', async () => {
@@ -2136,6 +2149,18 @@ function renderSettings() {
 $('#settingsBtn').addEventListener('click', () => (location.hash = '#/ayarlar'));
 
 // Feste Beschriftungen in index.html (Tab-Leiste, 3D-HUD, Platzhalter) in die Hilfssprache übersetzen
+// Erscheinungsbild: wie das Gerät (kein data-theme), fest hell oder fest dunkel.
+// „fizyo.theme“ merkt die Wahl für js/theme.js, das sie beim Start vor dem ersten Bild setzt.
+function applyTheme() {
+  const th = store.get().settings.theme;
+  const fixed = th === 'light' || th === 'dark';
+  if (fixed) document.documentElement.dataset.theme = th; else delete document.documentElement.dataset.theme;
+  try { if (fixed) localStorage.setItem('fizyo.theme', th); else localStorage.removeItem('fizyo.theme'); } catch { /* ignorieren */ }
+  const LIGHT = '#efe9de', DARK = '#1f1b18';
+  $$('meta[name="theme-color"]').forEach((m, i) => { m.content = th === 'light' ? LIGHT : th === 'dark' ? DARK : i ? DARK : LIGHT; });
+}
+applyTheme();
+
 function applyStatic() {
   document.documentElement.lang = lang();
   $$('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
