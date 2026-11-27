@@ -274,6 +274,7 @@ const MCQ_CAT = Object.fromEntries(MCQ.map((q) => [q.id, q.cat]));
 
 // Themen-Schlüssel einer Frage = Kategorie, mit der buildQuiz genau dieses Thema startet
 export function topicOf(qid) {
+  if (qid.startsWith('lm:lig')) return 'Bänder (3D)'; // 3D-Quiz „Bağı bul“
   if (qid.startsWith('lm:')) return 'Knochenpunkte'; // 3D-Quiz „Noktayı bul“
   const fach = lessonFach(qid);
   if (fach) return 'Ders: ' + fach;

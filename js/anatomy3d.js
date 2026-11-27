@@ -288,6 +288,7 @@ export class Anatomy3D {
     this.alias = {}; // Struktur-ID -> ID der Gruppe, deren echtes Mesh sie mitdarstellt
     this.onLandmark = () => {};
     this.onQuizTap = () => {};
+    this.onLigQuizTap = () => {};
     this.showLm = false; // Knochenpunkte in der Gesamtansicht
     this.lmRoot = null;
 
@@ -896,7 +897,8 @@ export class Anatomy3D {
         meshes.push(hit);
         box.expandByPoint(V(a)).expandByPoint(V(b));
       }
-      for (const m of meshes) { m.userData = { own: true, ligament: id }; m.renderOrder = 5; kit.root.add(m); }
+      // hit = unsichtbare Trefferfläche (im Quiz zählt ein Tipp direkt auf das sichtbare Band zuerst)
+      for (const m of meshes) { m.userData = { own: true, ligament: id, hit: m.material !== mat }; m.renderOrder = 5; kit.root.add(m); }
       if (label && on && lig) {
         const [a, b] = (g.bands || [[g.ring && g.ring.c, g.ring && g.ring.c]])[0];
         // Teile mit gemeinsamem Ursprung (Fächer) nahe am Ansatz beschriften, sonst überlappen die Namen
@@ -990,6 +992,103 @@ export class Anatomy3D {
     const c = all.getCenter(new THREE.Vector3());
     this._show(kit, { id: null, kind: 'group' }, all.expandByScalar(0.02), 1.9, new THREE.Vector3(0.35, 0.12, c.z < -0.04 ? -1 : 1).normalize());
     return { kind: 'group', legend };
+  }
+
+  // ───── Quiz „Bağı bul“: alle Bänder einer Region ohne Namen, Antippen liefert die ID des Bands ─────
+  enterLigQuiz(ligIds) {
+    const ligs = ligIds.map((id) => LIGAMENTS.find((l) => l.id === id)).filter((l) => l && LIG3D[l.id]);
+    if (!ligs.length || !this.meshes.length) return null;
+    const kit = this._kit();
+    const box = this._ligs(kit, ligs.map((l) => l.id), null, false);
+    // je Band ein Material (zum Einfärben nach der Antwort)
+    const ligMats = {};
+    kit.root.traverse((o) => { if (o.isMesh && o.userData.ligament && !o.userData.hit) ligMats[o.userData.ligament] = o.material; });
+    // Knochen halb durchsichtig – Bänder im Gelenkinneren (Kreuzbänder) bleiben sichtbar und antippbar
+    const own = [...new Set(ligs.flatMap((l) => l.knochen))].flatMap((b) => this._leftMeshes(b));
+    const boneMat = kit.mat({ color: COLORS.bone, roughness: 0.65, transparent: true, opacity: 0.6, depthWrite: false });
+    own.forEach((m) => kit.root.add(cloneMesh(m, boneMat)));
+    this._contextBones(kit, box, () => false, new Set(own), 0.06);
+    box.expandByScalar(0.03);
+    const c = box.getCenter(new THREE.Vector3());
+    const home = { box, dir: new THREE.Vector3(0.35, 0.15, c.z < -0.04 ? -1 : 1).normalize() };
+    this._show(kit, { id: null, kind: 'ligquiz', ligMats, ligLabels: [], home }, box, 1.6, home.dir, 0.25);
+    this.ligQuizHome();
+    return { kind: 'ligquiz' };
+  }
+
+  ligQuizHome() {
+    const f = this.focus;
+    if (!f || f.kind !== 'ligquiz') return;
+    // Hochformat: die Breite der Region begrenzt (Schultergürtel reicht vom Sternum bis zum Humerus) –
+    // Abstand so wählen, dass alle Bänder quer ins Bild passen
+    const cam = this.camera, size = f.home.box.getSize(new THREE.Vector3());
+    const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), f.home.dir).normalize();
+    const halfW = (Math.abs(right.x) * size.x + Math.abs(right.z) * size.z) / 2;
+    const th = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * cam.aspect;
+    const fit = (halfW * 1.15) / th + Math.max(size.x, size.z) / 2;
+    const c = f.home.box.getCenter(new THREE.Vector3());
+    const d = THREE.MathUtils.clamp(Math.max(size.length() * 1.6, fit), 0.25, 2.6);
+    this.goal = { target: c, pos: c.clone().addScaledVector(f.home.dir, d) };
+  }
+
+  // Mitte eines Bands (für Namen und Kamera)
+  _ligMid(id) {
+    const g = LIG3D[id];
+    if (!g) return null;
+    if (g.bands && g.bands.length) return V(g.bands[0][0]).lerp(V(g.bands[0][1]), 0.5);
+    return g.ring ? V(g.ring.c) : null;
+  }
+
+  // Nach der Antwort: richtige Bänder grün (getroffen) bzw. orange (gezeigt), falsch angetipptes rot; Namen dazu
+  // marks = [{ ids, color, text }]
+  ligQuizMark(marks) {
+    const f = this.focus;
+    if (!f || f.kind !== 'ligquiz') return;
+    for (const m of marks) {
+      for (const id of m.ids) if (f.ligMats[id]) f.ligMats[id].color.setHex(m.color);
+      const p = m.text && this._ligMid(m.ids[0]);
+      if (!p) continue;
+      const l = this.addLabel(m.text, p, 'lbl-lig');
+      f.ligLabels.push(l);
+      f.labels.push(l);
+    }
+  }
+
+  ligQuizClear() {
+    const f = this.focus;
+    if (!f || f.kind !== 'ligquiz') return;
+    for (const m of Object.values(f.ligMats)) m.color.setHex(COLORS.ligament);
+    f.ligLabels.forEach((l) => l.el.remove());
+    this.labels = this.labels.filter((l) => !f.ligLabels.includes(l));
+    f.labels = f.labels.filter((l) => !f.ligLabels.includes(l));
+    f.ligLabels = [];
+  }
+
+  // Kamera auf ein Band richten – von der Seite, auf der es liegt (wie enterLigament)
+  ligQuizLook(ids) {
+    const f = this.focus;
+    if (!f || f.kind !== 'ligquiz') return;
+    const view = new THREE.Box3();
+    for (const g of ids.map((x) => LIG3D[x]).filter(Boolean)) {
+      (g.bands || []).flat().forEach((p) => view.expandByPoint(V(p)));
+      if (g.ring) view.expandByPoint(V(g.ring.c));
+    }
+    if (view.isEmpty()) return;
+    const out = view.getCenter(new THREE.Vector3()).sub(f.home.box.getCenter(new THREE.Vector3()));
+    out.y = 0;
+    if (out.lengthSq() < 1e-6) out.copy(f.home.dir);
+    out.normalize().add(new THREE.Vector3(0, 0.25, 0.35));
+    this.focusBox(view.expandByScalar(0.03), 1.6, out.normalize(), 0.25);
+  }
+
+  // Welche Bänder liegen unter dem Finger? Direkt getroffene sichtbare Bänder (vorne zuerst); nur wenn keines
+  // direkt getroffen ist, die Trefferflächen daneben. Mehrere IDs = Bänder liegen aus dieser Blickrichtung hintereinander.
+  _ligQuizPick(ray) {
+    const pick = [];
+    this.focus.root.traverse((o) => { if (o.isMesh && o.userData.ligament) pick.push(o); });
+    const hits = ray.intersectObjects(pick, false);
+    const direct = hits.filter((x) => !x.object.userData.hit);
+    return [...new Set((direct.length ? direct : hits).map((x) => x.object.userData.ligament))];
   }
 
   // ───── Quiz „Noktayı bul“: nur die Knochen (beidseitig), Antippen liefert den Treffpunkt ─────
@@ -1365,6 +1464,7 @@ export class Anatomy3D {
         this.onQuizTap(h ? h.point.clone() : null, ray.ray.clone());
         return;
       }
+      if (this.focus && this.focus.kind === 'ligquiz') { this.onLigQuizTap(this._ligQuizPick(ray)); return; }
       if (this.focus) {
         const pick = [];
         this.focus.root.traverse((o) => { if (o.isMesh && (o.userData.focusPart !== undefined || o.userData.deepId || o.userData.landmark || o.userData.groupId || o.userData.ligament)) pick.push(o); });

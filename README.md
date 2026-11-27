@@ -187,6 +187,7 @@ The German state exam has a written, an oral and a practical part, and each must
 - **Joint axes:** transverse, sagittal and longitudinal axes drawn through a joint (left picture), each with the movement that happens around it.
 - **Step-by-step viewer:** a question about "the spine" opens the cervical, thoracic and lumbar spine and the sacrum one after another, then all together in four colours (middle picture).
 - **"Find the point" drill:** the app asks "Show the SIAS" or "Where does M. sartorius originate?" and I tap the bone. A wrong tap shows the correct point with its name (right picture).
+- **"Find the ligament" drill:** the ligaments of one region (knee, hip + pelvis, ankle + foot, shoulder girdle, elbow) are shown without names. The app asks either for a name ("Lig. collaterale tibiale") or for a function ("Welches Band hemmt die Abduktion?") and I tap the band. A wrong tap shows which ligament I touched and marks the right one.
 
 ### 8. Homework and memorisation
 <img src="docs/screenshots/homework-card.png" width="230" align="right" alt="Homework flash card">
@@ -469,6 +470,7 @@ python tools/bump_sw.py             # after any change, so phones load the new v
 | Sıradaki · Sonra · Vaktin kalırsa · Tamamlanan | Up next · Later · If you have time · Done |
 | Sınav | Exam (tab that appears before an exam) |
 | Noktayı bul | Find the point |
+| Bağı bul | Find the ligament |
 | Deneme sınavı | Mock exam |
 | Sözlü sınav | Oral exam |
 | Vaka çalışması | Case study (assessment trainer) |

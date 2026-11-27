@@ -15,6 +15,7 @@ import { axesOf } from './data/axes.js';
 import { LIGAMENTS, ligamentsFor, ligamentQuestion } from './data/ligaments.js';
 import { LIG3D } from './data/lig3d.js';
 import { partLatin } from './data/boneparts.js';
+import { LQ_SETS, lqLigs, lqAnswer, lqBuild, lqJudge, lqTapped, lqNamed, lqSetOf } from './ligquiz.js';
 import { todaysWords, weekWords, markKnown, recordWord, questionFor, checkTyped, typeLabel, WORDS_PER_DAY } from './words.js';
 import * as M3 from './data/muscle3d.js';
 import { UEBUNGEN } from './data/uebungen.js';
@@ -353,7 +354,7 @@ function renderToday() {
 
     ${weak.length ? `<div class="section-title">${t('today.weak')}</div>
     <div class="list">
-      ${weak.map((w) => `<a href="${w.topic === 'Knochenpunkte' ? '#/3d?quiz=pelvis' : `#/test?kat=${encodeURIComponent(w.topic)}`}"><span class="grow">${esc(topicLabel(w.topic))}<div class="muted small">${t('today.weakStat', { p: Math.round(w.acc * 100), n: w.total })}</div></span><span class="mini">${t('today.testIt')}</span></a>`).join('')}
+      ${weak.map((w) => `<a href="${w.topic === 'Knochenpunkte' ? '#/3d?quiz=pelvis' : w.topic === 'Bänder (3D)' ? '#/3d?quiz=lig' : `#/test?kat=${encodeURIComponent(w.topic)}`}"><span class="grow">${esc(topicLabel(w.topic))}<div class="muted small">${t('today.weakStat', { p: Math.round(w.acc * 100), n: w.total })}</div></span><span class="mini">${t('today.testIt')}</span></a>`).join('')}
     </div>` : ''}
 
     ${ckFaecher().map((f) => { const c = ckSummary(f); return `<a class="card row" href="#/ck/${encodeURIComponent(f)}" style="text-decoration:none;color:inherit"><span class="grow"><div class="eyebrow">${t('ck.eyebrow')}</div><h2 lang="de">${esc(f)}</h2><div class="muted small">${t('ck.doneOf', { a: c.done, b: c.total })} · 😊 ${c.good} · 😕/😵 ${c.weak}</div></span><span class="chev">›</span></a>`; }).join('')}
@@ -952,7 +953,7 @@ let quiz = loadQuiz();
 // neuer Test: heutiges Datum mitgeben und sofort speichern
 const startQuiz = (q) => { quiz = { date: store.today(), ...q }; saveQuiz(); };
 
-const topicLabel = (c) => (c.startsWith('Ders: ') ? t('topic.ders', { f: c.slice(6) }) : c === 'Knochenpunkte' ? t('topic.lm') : catLabel(c));
+const topicLabel = (c) => (c.startsWith('Ders: ') ? t('topic.ders', { f: c.slice(6) }) : c === 'Knochenpunkte' ? t('topic.lm') : c === 'Bänder (3D)' ? t('topic.lig') : catLabel(c));
 // Beschriftung einer Test-Kategorie (die Kategorie selbst bleibt der interne Schlüssel)
 const catLabel = (c) => (c.startsWith('Lernziel: ') ? t('cat.ck') : c === 'Gemischt' ? t('cat.mixed') : c === 'Hatalar: bugün' ? t('cat.wrongToday') : c === 'Hatalar: hafta' ? t('cat.wrongWeek') : c.startsWith('Ders: ') ? topicLabel(c) : c);
 let quizCat = 'Gemischt';
@@ -1336,6 +1337,7 @@ async function render3D(_, params) {
         viewer.onLandmark = (lid) => (focusState ? openFrom(lid) : startFocus(lid));
         viewer.onLigament = (lid) => openFrom(lid);
         viewer.onQuizTap = onQuizTap;
+        viewer.onLigQuizTap = onLigQuizTap;
         if (location.hostname === 'localhost') window.__viewer = viewer; // nur lokal: Koordinaten im Modell nachmessen
         $('#hint3d').textContent = t('h3d.hint');
         setup3DControls();
@@ -1349,12 +1351,12 @@ async function render3D(_, params) {
   }
   if (current !== '3d') return;
   viewer.start();
-  // #/3d?quiz=pelvis – „Noktayı bul“
+  // #/3d?quiz=pelvis – „Noktayı bul“ · #/3d?quiz=lig-knie – „Bağı bul“
   if (params.get('quiz')) {
     $('#hint3d').textContent = t('h3d.preparing');
     await viewer.ready;
     $('#hint3d').textContent = t('h3d.hint');
-    if (current === '3d') startPointQuiz(params.get('quiz'));
+    if (current === '3d') startQuiz3d(params.get('quiz'));
     return;
   }
   // #/3d?ids=a,b,c (mehrere Strukturen nacheinander) – altes #/3d?id=a funktioniert weiter
@@ -1415,6 +1417,7 @@ function exitFocus() {
   tour = null;
   focusHistory = [];
   pq = null;
+  lq = null;
   viewer.exitFocus();
   document.body.classList.remove('focus3d', 'pq3d');
   if (id && kind !== 'landmark') viewer.select(id); else showSheet(null);
@@ -1438,6 +1441,7 @@ function renderFocusSheet(k) {
   if (!focusState) return;
   const { s, info } = focusState;
   if (info.kind === 'quiz') { renderPointQuizSheet(); return; }
+  if (info.kind === 'ligquiz') { renderLigQuizSheet(); return; }
   const sheet = $('#sheet3d');
   sheet.hidden = false;
   sheet.classList.remove('collapsed');
@@ -1481,6 +1485,7 @@ function renderFocusSheet(k) {
     <p class="small" style="margin:6px 0">${esc(s.typ || '')}</p>
     <dl class="facts small" lang="de"><dt>Neutral-Null</dt><dd>${esc(s.nn || '')}</dd>${s.baender ? `<dt>Bänder</dt><dd>${esc(s.baender)}</dd>` : ''}</dl>
     ${ligLine(info.ligaments)}
+    ${lqSetOf(s.id) ? `<button class="btn ghost block" id="lqGo" style="margin-top:8px">${t('lq.jointBtn')}</button>` : ''}
     ${info.axes.length ? `<button class="btn ghost block" id="axesBtn" style="margin-top:8px">${focusState.axes ? t('f.axesHide') : t('f.axesShow')}</button>
       ${focusState.axes ? `<div class="small" style="margin-top:8px" lang="de">${info.axes.map((a) => `<div style="margin:4px 0"><span class="dot" style="background:${a.color}"></span><b>${esc(a.la)}</b> <span class="muted">(${esc(tx(a))})</span> → ${esc(a.mv)} <span class="muted">· in der ${esc(a.ebene)}</span></div>`).join('')}</div>` : ''}` : ''}
     ${foot()}`;
@@ -1497,6 +1502,7 @@ function renderFocusSheet(k) {
     ${info.parent ? `<div class="small" style="margin-top:6px">${t('f.ligParent')} ${ligChip(info.parent)}</div>` : ''}
     ${info.others.length ? `<div class="small muted" style="margin-top:6px">${t('f.ligOthers')}</div><div class="lm-list" lang="la">${info.others.map(ligChip).join('')}</div>` : ''}
     <p class="muted small" style="margin:8px 0 0">${t('f.ligLegend')}</p>
+    ${lqSetOf(s.id) ? `<button class="btn ghost block" id="lqGo" style="margin-top:8px">${t('lq.jointBtn')}</button>` : ''}
     ${foot(false)}`;
   } else if (info.kind === 'landmark') {
     const bone = findStructure(s.bone);
@@ -1524,6 +1530,7 @@ function renderFocusSheet(k) {
   if ($('#stNext')) $('#stNext').addEventListener('click', () => showTourStep(tour.k + 1));
   $$('[data-step]', sheet).forEach((b) => b.addEventListener('click', () => showTourStep(+b.dataset.step)));
   $$('.lm-go', sheet).forEach((b) => b.addEventListener('click', () => openFrom(b.dataset.go)));
+  if ($('#lqGo')) $('#lqGo').addEventListener('click', () => startLigQuiz(lqSetOf(s.id)));
   if ($('#axesBtn')) $('#axesBtn').addEventListener('click', () => { focusState.axes = !focusState.axes; viewer.setAxes(focusState.axes); renderFocusSheet(null); });
   $$('.part-chip', sheet).forEach((b) => b.addEventListener('click', () => {
     const n = +b.dataset.part;
@@ -1766,6 +1773,113 @@ function renderPointQuizSheet() {
   on('pqRetry', () => startPointQuiz(pq.set, pq.results.filter((x) => !x.ok).map((x) => x.q.id)));
 }
 
+// ───── Quiz „Bağı bul“: ein Band am Modell antippen (Name oder Funktion gefragt) – Logik in ligquiz.js ─────
+let lq = null; // { set, qs, k, results, answer, moved }
+const ligName = (l) => l.la.replace(/\s*\(.*\)$/, '');
+const startQuiz3d = (name) => (/^lig(-|$)/.test(name || '') ? startLigQuiz(name.slice(4) || 'knie') : startPointQuiz(name));
+if (location.hostname === 'localhost') window.__lq = (set, only) => startLigQuiz(set, only);
+
+function startLigQuiz(set = 'knie', only = null) {
+  if (focusState) exitFocus();
+  if (!Object.hasOwn(LQ_SETS, set)) set = 'knie'; // unbekannter Name aus einem Link
+  const info = viewer.enterLigQuiz(lqLigs(set).map((l) => l.id));
+  if (!info) { toast(t('pq.notReady')); return; }
+  lq = { set, qs: lqBuild(set, { only, pick: (arr, n) => wpick(arr, n, (q) => weight(q.id)) }), k: 0, results: [], answer: null };
+  focusState = { id: null, s: null, info };
+  document.body.classList.add('focus3d', 'pq3d');
+  $('#hint3d').hidden = true;
+  renderLigQuizSheet();
+}
+
+// ids = Bänder unter dem Finger (vorne zuerst)
+function onLigQuizTap(ids) {
+  if (!lq || lq.answer || lq.k >= lq.qs.length) return;
+  if (!ids.length) { toast(t('lq.tapLig')); return; }
+  answerLig(lq.qs[lq.k], lqTapped(lq.qs[lq.k], ids));
+}
+
+// tapped = null: „Bilmiyorum“
+function answerLig(q, tapped) {
+  const ok = lqJudge(q, tapped);
+  store.recordQuiz(q.id, ok);
+  lq.results.push({ q, ok });
+  const other = !ok && tapped ? lqNamed(tapped) : null;
+  lq.answer = { ok, skipped: !tapped, other };
+  const marks = [{ ids: q.ans, color: ok ? 0x16a34a : 0xf59e0b, text: ligName(q.lig) }];
+  if (other) marks.push({ ids: lqAnswer(other.id), color: 0xdc2626, text: ligName(other) });
+  viewer.ligQuizMark(marks);
+  if (!ok) { viewer.ligQuizLook(q.ans); lq.moved = true; }
+  renderLigQuizSheet();
+}
+
+function nextLig() {
+  viewer.ligQuizClear();
+  if (lq.moved) { viewer.ligQuizHome(); lq.moved = false; }
+  lq.answer = null;
+  lq.k++;
+  renderLigQuizSheet();
+}
+
+const lqSetChips = (cur) => `<div class="chips" style="margin-top:8px">${Object.keys(LQ_SETS).filter((k) => k !== cur).map((k) => `<button class="chip" data-lqset="${k}">${t('lq.set.' + k)}</button>`).join('')}</div>`;
+
+function renderLigQuizSheet() {
+  const sheet = $('#sheet3d');
+  sheet.hidden = false;
+  sheet.classList.remove('collapsed');
+  const n = lq.qs.length;
+  sheet.classList.toggle('pq-end', lq.k >= n);
+  const close = `<button class="close" aria-label="${t('close')}">✕</button>`;
+  let body;
+  if (lq.k >= n) {
+    const r = lq.results.filter((x) => x.ok).length;
+    const wrong = lq.results.filter((x) => !x.ok).map((x) => x.q);
+    body = `${close}<div class="eyebrow">${t('lq.title')} · ${t('pq.result')}</div>
+      <h2 style="margin:6px 0 0;font-size:22px">${t('pq.nCorrect', { r, n })} ${r === n ? '🎉' : r >= n * 0.7 ? '👍' : '💪'}</h2>
+      <div class="muted small">${t(r === n ? 'lq.all' : r >= n * 0.7 ? 'pq.good' : 'pq.more')}</div>
+      ${wrong.length ? `<div class="small" style="margin-top:10px"><b>${t('yourWrong')}</b></div><div class="small" style="margin-top:4px">${[...new Set(wrong.map((q) => q.lig))].map((l) => `<div style="margin:4px 0">• <b lang="la">${esc(ligName(l))}</b> <span class="muted" lang="de">· ${esc(l.fn)}</span></div>`).join('')}</div>` : ''}
+      <div class="grid2" style="margin-top:10px">
+        ${wrong.length ? `<button class="btn ghost" id="lqRetry">${t('retryWrong')}</button>` : `<button class="btn plain" id="lqExit">${t('finish')}</button>`}
+        <button class="btn" id="lqAgain">${t('pq.again')}</button>
+      </div>
+      ${wrong.length ? `<button class="btn plain block" id="lqExit" style="margin-top:8px">${t('finish')}</button>` : ''}
+      <div class="small muted" style="margin-top:10px">${t('pq.otherSets')}</div>${lqSetChips(lq.set)}`;
+  } else {
+    const q = lq.qs[lq.k];
+    const a = lq.answer;
+    const prompt = q.kind === 'name'
+      ? `<h2 style="margin:4px 0 0;font-size:18px" lang="la">${esc(q.lig.la)}</h2>
+        <div class="small" style="margin-top:6px">${t('lq.showLig')}</div>`
+      : `<div class="small muted" style="margin-top:2px" lang="de">Welches Band?</div>
+        <h2 style="margin:2px 0 0;font-size:17px" lang="de">${esc(q.lig.fn)}</h2>
+        <div class="small" style="margin-top:6px">${t('lq.showFn')}</div>`;
+    let fb = '';
+    if (a) {
+      const name = `<b lang="la">${esc(ligName(q.lig))}</b>`;
+      fb = (a.ok
+        ? `<div class="pq-fb ok">${t('pq.ok')} ${q.kind === 'fn' ? name : ''}</div>`
+        : `<div class="pq-fb bad">${a.skipped ? '' : a.other ? t('pq.wrongOther', { x: `<b lang="la">${esc(ligName(a.other))}</b>` }) : t('pq.wrongX')}${t('lq.right')}: ${name} ${t('lq.marked')}</div>`)
+        + `<div class="small" style="margin-top:6px">${q.kind === 'name' ? `<span lang="de">${esc(q.lig.fn)}</span><br>` : ''}<span class="muted">${flag()} ${esc(q.lig.tr)}</span></div>`;
+    }
+    body = `${close}<div class="stepper"><span class="eyebrow" style="flex:1">${t('lq.title')} · ${lq.k + 1}/${n}</span><span class="muted small">${lq.results.filter((x) => x.ok).length} ✓</span></div>
+      ${prompt}
+      ${fb}
+      <div class="grid2" style="margin-top:8px">
+        ${a ? '<span></span>' : `<button class="btn plain" id="lqSkip">${t('pq.skip')}</button>`}
+        ${a ? `<button class="btn" id="lqNext">${lq.k + 1 < n ? t('next') : t('pq.resultBtn')}</button>` : `<span class="muted small" style="align-self:center">${t('pq.tapHint')}</span>`}
+      </div>
+      ${lq.k === 0 && !a ? `<details class="small" style="margin-top:6px"><summary class="muted">${t('pq.otherSets')} ${t('lq.set.' + lq.set)}</summary>${lqSetChips(lq.set)}</details>` : ''}`;
+  }
+  sheet.innerHTML = body;
+  $('.close', sheet).addEventListener('click', exitFocus);
+  const on = (id, f) => { const b = $('#' + id, sheet); if (b) b.addEventListener('click', f); };
+  on('lqSkip', () => answerLig(lq.qs[lq.k], null));
+  on('lqNext', nextLig);
+  on('lqExit', exitFocus);
+  on('lqAgain', () => startLigQuiz(lq.set));
+  $$('[data-lqset]', sheet).forEach((b) => b.addEventListener('click', () => startLigQuiz(b.dataset.lqset)));
+  on('lqRetry', () => startLigQuiz(lq.set, lq.results.filter((x) => !x.ok).map((x) => x.q.id)));
+}
+
 function setup3DControls() {
   $$('[data-layer]').forEach((b) => b.addEventListener('click', () => {
     const on = !b.classList.contains('on');
@@ -1801,6 +1915,7 @@ function setup3DControls() {
   }));
   $('#focusExitBtn').addEventListener('click', exitFocus);
   $('#pqBtn').addEventListener('click', () => viewer.ready.then(() => startPointQuiz((focusState && Object.hasOwn(PQ_OF_BONE, focusState.id) && PQ_OF_BONE[focusState.id]) || 'pelvis')));
+  $('#lqBtn').addEventListener('click', () => viewer.ready.then(() => startLigQuiz((focusState && focusState.id && lqSetOf(focusState.id)) || 'knie')));
   $$('[data-view]').forEach((b) => b.addEventListener('click', () => viewer.view(b.dataset.view)));
   $('#resetView').addEventListener('click', () => viewer.resetView());
 
