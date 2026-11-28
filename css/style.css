@@ -255,6 +255,11 @@ input[type=text], input[type=search], input[type=number], input[type=password] {
 /* ───── Lektion ───── */
 .facts dt { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-top: 12px; }
 .facts dd { margin: 2px 0 0; }
+/* Indirekte Frage: das gefragte Konzept (erst nach der Antwort) */
+.reveal { border: 1px dashed var(--accent); border-radius: 12px; padding: 10px 12px; margin: 12px 0; }
+.reveal:empty { display: none; }
+.reveal-k { font-weight: 700; font-size: 17px; margin-top: 2px; }
+.btn.plain.on { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
 .tr-box { background: var(--accent-soft); border-radius: 12px; padding: 10px 12px; margin-top: 12px; }
 .klinik { background: var(--warn-soft); border-radius: 12px; padding: 10px 12px; margin-top: 12px; }
 

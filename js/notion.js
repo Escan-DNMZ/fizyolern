@@ -5,6 +5,7 @@
 //  • Keine Seiten-IDs im öffentlichen Code: Seiten werden per Suche gefunden – die Integration
 //    sieht nur, was in Notion ausdrücklich mit ihr geteilt wurde.
 //  • Die Content-Security-Policy in index.html erlaubt Verbindungen nur zu 'self' und api.notion.com.
+import { stilFields } from './stil.js';
 import { setPrivate, ownPrivate, cleanSegments, cleanText, cardFront } from './private.js';
 import { t } from './i18n.js';
 import { canonFach, faecherInText } from './faecher.js';
@@ -380,6 +381,8 @@ export async function rowsFromPages(pages) {
       erkl: get('Erklärung TR'),
       // Komma oder Zeilenumbruch trennt Begriffe, „|“ trennt gleichwertige Alternativen
       kw: get('Schlüsselbegriffe').split(/[,;\n]/).map((k) => k.trim()).filter(Boolean),
+      // Fragestil (leer = Direkt), gefragtes Konzept und Physio-Bezug – siehe js/stil.js
+      ...stilFields({ stil: get('Stil') || get('Style') || get('Tarz'), konzept: get('Konzept') || get('Concept') || get('Kavram'), physio: get('Physio-Bezug') || get('Physio link') }),
       // Erstellzeit der Zeile: neue Themen bekommen im Test Vorrang (quizgen.js)
       ...(p.created_time ? { created: p.created_time } : {}),
     });

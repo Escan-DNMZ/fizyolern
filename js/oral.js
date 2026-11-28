@@ -1,6 +1,7 @@
 // Sözlü sınav (mündliche Prüfung nach PhysTh-APrV § 13): Der „Prüfer“ liest die Frage auf Deutsch vor,
 // die Antwort kommt per Spracherkennung oder iOS-Diktat ins Textfeld. Schlüsselbegriffe werden mit
 // containsFuzzy geprüft; fehlt etwas, fragt der Prüfer einmal nach („Nachfrage“).
+import { stilFields, isApplied, konzeptOf, appliedFirst, revealHtml, foundHtml } from './stil.js';
 import * as store from './store.js';
 import { MUSCLES, JOINTS } from './data/anatomy.js';
 import { containsFuzzy } from './fuzzy.js';
@@ -75,6 +76,7 @@ function jointItem(j) {
 function openItem(q) {
   return {
     id: q.id, kind: 'open', topic: q.cat, q: q.q, a: q.a, record: true,
+    ...(isApplied(q) ? { ...stilFields(q), konzept: konzeptOf(q) } : {}),
     parts: q.kw.map((k) => ({ label: k.split('|')[0], alts: k.split('|') })),
     followAny: 'Was fällt Ihnen dazu noch ein? Können Sie das etwas genauer ausführen?',
   };
@@ -84,7 +86,8 @@ function openItem(q) {
 function byNeed(list) {
   const st = store.get().open;
   const lvl = (q) => (!st[q.id] ? 1 : st[q.id].score < 0.75 ? 0 : 2);
-  return shuffle(list).sort((a, b) => lvl(a) - lvl(b));
+  // mündlich fragt die Lehrkraft indirekt: indirekte und Physio-Bezug-Fragen zuerst
+  return appliedFirst(shuffle(list).sort((a, b) => lvl(a) - lvl(b)));
 }
 function poolFor(mode) {
   const open = ctx.allOpen();
@@ -255,7 +258,7 @@ function grade(h1, h2, second) {
   const n = q.parts.length || 1;
   const score = (h1.filter(Boolean).length + 0.5 * h2.filter(Boolean).length) / n;
   if (q.record && (sess.first || second)) store.recordOpen(q.id, score);
-  sess.res.push({ q: q.q, topic: q.topic, a: q.a, tr: q.tr, en: q.en, first: sess.first, followQ: sess.phase === 'follow' ? sess.followQ : '', second, score,
+  sess.res.push({ id: q.id, ...stilFields(q), q: q.q, topic: q.topic, a: q.a, tr: q.tr, en: q.en, first: sess.first, followQ: sess.phase === 'follow' ? sess.followQ : '', second, score,
     parts: q.parts.map((p, k) => ({ label: p.label, fact: p.fact, st: h1[k] ? 'hit' : h2[k] ? 'follow' : 'miss' })) });
   sess.phase = 'result';
   renderFeedback();
@@ -270,6 +273,8 @@ function renderFeedback() {
   const r = sess.res[sess.res.length - 1];
   const last = sess.i + 1 >= sess.qs.length;
   const missingFacts = r.parts.filter((p) => p.st !== 'hit' && p.fact);
+  // indirekt / Physio-Bezug: „Kavramı buldun mu?“ getrennt von den Schlüsselbegriffen (= erklären) bewerten
+  const applied = isApplied(r) && r.kz === undefined;
   view.innerHTML = `
     <div class="row mock-head"><span class="badge" lang="de">${esc(sess.mode.name)}</span><span class="muted small" style="margin-left:6px">${t('q.n', { i: sess.i + 1, n: sess.qs.length })}</span><span class="spacer"></span><span class="mock-timer" id="oralTimer">⏱️ ${mmss(leftMs())}</span></div>
     <div class="card">
@@ -280,12 +285,20 @@ function renderFeedback() {
       ${missingFacts.length ? `<dl class="facts" lang="de" style="margin-top:10px">${missingFacts.map((p) => `<dt>${esc(p.label)} ${sayBtn(p.fact, esc)}</dt><dd>${esc(p.fact)}</dd>`).join('')}</dl>` : ''}
       ${r.first ? `<div class="muted small" style="margin-top:10px">${t('mock.yourAnswer')}</div><p lang="de" style="margin-top:2px;white-space:pre-wrap">${esc(r.first)}</p>` : `<p class="muted small">${t('oral.noAnswer')}</p>`}
       ${r.followQ ? `<div class="muted small">Nachfrage: <i lang="de">${esc(r.followQ)}</i></div><p lang="de" style="margin-top:2px;white-space:pre-wrap">${esc(r.second) || '<span class="muted">–</span>'}</p>` : ''}
+      ${revealHtml(r, esc)}
       <h3>${t('open.model')} ${sayBtn(r.a, esc)}</h3>
       <p class="small" lang="de">${esc(r.a)}</p>
       ${r.tr ? `<div class="tr-box small">${flag()} ${esc(tx(r))}</div>` : ''}
+      ${applied ? foundHtml() : ''}
     </div>
     <button class="btn block" id="oralNext">${last ? t('quiz.result') : t('quiz.next')}</button>`;
+  ctx.$$('[data-kz]').forEach((b) => b.addEventListener('click', () => {
+    r.kzPick = b.dataset.kz === '1';
+    ctx.$$('[data-kz]').forEach((x) => x.classList.toggle('on', x === b));
+  }));
   $('#oralNext').addEventListener('click', () => {
+    if (applied && r.kzPick === undefined) { ctx.toast(t('stil.pickFirst')); return; }
+    if (applied) { r.kz = r.kzPick; store.recordKonzept(r.id, r.kz); }
     stopSpeaking();
     if (last) return finish(false);
     sess.i++; sess.phase = 'ask'; sess.text = ''; sess.first = '';

@@ -1,5 +1,6 @@
 // Deneme sınavı (Probeklausur) für ein Fach: 15 Multiple-Choice + 3 offene Fragen, mit Zeitlimit.
 // Während der Prüfung kein Feedback; am Ende Ergebnis pro Thema und die falschen Antworten.
+import { stilFields, isApplied, isIndirect, konzeptOf, appliedFirst, revealHtml } from './stil.js';
 import * as store from './store.js';
 import { LESSONS, FAECHER } from './lessons.js';
 import { examPool, prepare, shuffle } from './quizgen.js';
@@ -25,7 +26,8 @@ const topicName = (q) => (q.lesson && lessonTitle(q.lesson)) || (String(q.id).st
 function spread(pool, n) {
   const groups = Object.create(null);
   for (const q of shuffle(pool)) (groups[topicName(q)] = groups[topicName(q)] || []).push(q);
-  const lists = shuffle(Object.values(groups));
+  // je Thema zuerst die indirekten und Physio-Bezug-Fragen (so fragt die Prüfung)
+  const lists = shuffle(Object.values(groups).map(appliedFirst));
   const out = [];
   const seen = new Set();
   while (out.length < n && lists.some((l) => l.length)) {
@@ -53,9 +55,9 @@ export function startMock(fach, lessons = []) {
   const inL = (q) => !lessons.length || lessons.includes(q.lesson);
   const mcq = spread(examPool(fach).filter(inL), MOCK_MCQ).map((q) => {
     const p = prepare(q);
-    return { id: p.id, cat: p.cat, lesson: p.lesson, q: p.q, opts: p.opts, ans: p.ans, x: p.x, xEn: p.xEn, topic: topicName(q) };
+    return { id: p.id, cat: p.cat, lesson: p.lesson, q: p.q, opts: p.opts, ans: p.ans, x: p.x, xEn: p.xEn, topic: topicName(q), ...stilFields(q) };
   });
-  const open = spread(openFor(fach).filter(inL), MOCK_OPEN).map((q) => ({ id: q.id, q: q.q, a: q.a, kw: q.kw, topic: topicName(q) }));
+  const open = spread(openFor(fach).filter(inL), MOCK_OPEN).map((q) => ({ id: q.id, q: q.q, a: q.a, kw: q.kw, topic: topicName(q), ...stilFields(q) }));
   const s = store.get();
   s.mockRun = { fach, lessons, start: Date.now(), end: Date.now() + MOCK_MIN * 60000, i: 0, mcq, open, pick: {}, text: {} };
   store.save();
@@ -157,6 +159,8 @@ function renderRun() {
 }
 
 // ───── Auswertung ─────
+// Stil + Konzeptname für die Ergebnisseite („Bu soru aslında şunu soruyordu“)
+const shown = (q) => (isApplied(q) ? { ...stilFields(q), konzept: konzeptOf(q) } : {});
 function finish() {
   stopTick();
   const r = run();
@@ -167,6 +171,7 @@ function finish() {
     const pick = r.pick[q.id];
     const ok = pick === q.ans;
     if (pick !== undefined) store.recordQuiz(q.id, ok);
+    if (pick !== undefined && isIndirect(q)) store.recordKonzept(q.id, ok);
     add(q.topic, ok ? 1 : 0, 1);
     return { ...q, pick, ok };
   });
@@ -191,8 +196,8 @@ function finish() {
     open: { score: Math.round(open.reduce((n, q) => n + q.score, 0) * 10) / 10, n: open.length },
     topics: Object.fromEntries(Object.entries(topics).map(([t, v]) => [t, { r: Math.round(v.r * 10) / 10, n: v.n }])),
     // Details nur für die Ergebnisseite (falsche Fragen); IDs bleiben lokal
-    wrong: mcq.filter((q) => !q.ok).map((q) => ({ q: q.q, pick: q.pick === undefined ? null : q.opts[q.pick], a: q.opts[q.ans], x: q.x, xEn: q.xEn, topic: q.topic })),
-    openRes: open.map((q) => ({ q: q.q, text: q.text, a: q.a, hits: q.hits, score: Math.round(q.score * 100) / 100 })),
+    wrong: mcq.filter((q) => !q.ok).map((q) => ({ q: q.q, pick: q.pick === undefined ? null : q.opts[q.pick], a: q.opts[q.ans], x: q.x, xEn: q.xEn, topic: q.topic, ...shown(q) })),
+    openRes: open.map((q) => ({ q: q.q, text: q.text, a: q.a, hits: q.hits, score: Math.round(q.score * 100) / 100, ...shown(q) })),
   });
   history.replaceState(null, '', '#/deneme/sonuc');
   renderResult(store.get().mocks.length - 1);
@@ -216,12 +221,12 @@ function renderResult(idx) {
       ${rows.map(({ t: tp, p, v }) => `<div class="mock-topic"><div class="row small"><span class="grow" lang="de">${esc(tp)}</span><b>${t('pct', { p })}</b><span class="muted" style="margin-left:6px">${dec(v.r)}/${v.n}</span></div><div class="progress"><div style="width:${p}%;background:${p >= 67 ? 'var(--good)' : p >= 50 ? 'var(--warn)' : 'var(--bad)'}"></div></div></div>`).join('')}
     </div>
     ${m.wrong.length ? `<div class="section-title">${t('mock.wrongH', { n: m.wrong.length })}</div>${m.wrong.map((q) => `<div class="card small"><div class="muted small">${esc(q.topic)}</div><b lang="de">${esc(q.q)}</b>
-      <div class="explain">${q.pick === null ? t('mock.empty') : t('mock.yours', { x: esc(q.pick) })}<br>✔︎ <b>${esc(q.a)}</b><br><span class="muted">${esc(tx(q, 'x'))}</span></div></div>`).join('')}` : `<div class="card small">${t('mock.allRight')}</div>`}
+      <div class="explain">${q.pick === null ? t('mock.empty') : t('mock.yours', { x: esc(q.pick) })}<br>✔︎ <b>${esc(q.a)}</b><br><span class="muted">${esc(tx(q, 'x'))}</span></div>${revealHtml(q, esc)}</div>`).join('')}` : `<div class="card small">${t('mock.allRight')}</div>`}
     <div class="section-title">${t('note.open')}</div>
     ${m.openRes.map((q) => `<div class="card small"><b lang="de">${esc(q.q)}</b>
       <div style="margin:8px 0">${q.hits.map((h) => `<span class="kw ${h.hit ? 'hit' : 'miss'}">${h.hit ? '✓' : '✗'} ${esc(h.k)}</span>`).join('')}</div>
       ${q.text.trim() ? `<div class="muted small">${t('mock.yourAnswer')}</div><p lang="de" style="white-space:pre-wrap;margin-top:2px">${esc(q.text)}</p>` : `<p class="muted">${t('mock.empty')}</p>`}
-      <div class="muted small">${t('mock.model')}</div><p lang="de" style="margin-top:2px">${esc(q.a)}</p></div>`).join('')}
+      ${revealHtml(q, esc)}<div class="muted small">${t('mock.model')}</div><p lang="de" style="margin-top:2px">${esc(q.a)}</p></div>`).join('')}
     <div class="grid2">
       <a class="btn ghost" href="#/deneme">${t('mock.list')}</a>
       <button class="btn" id="mockAgain">${t('mock.again')}</button>

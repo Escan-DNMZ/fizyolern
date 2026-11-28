@@ -1,4 +1,5 @@
 // Erzeugt Multiple-Choice-Fragen automatisch aus den Anatomie- und Vokabeldaten
+import { stilFields, stilFactor } from './stil.js';
 import { MUSCLES, BONES, JOINTS } from './data/anatomy.js';
 import { VOCAB } from './data/vocab.js';
 import { MCQ } from './data/questions.js';
@@ -249,7 +250,7 @@ export function jointDetailQuestions(j) {
 export const ALL_JOINT_DETAIL = () => JOINTS.flatMap(jointDetailQuestions);
 
 // Fragen aus den Notion-Ders-Notları
-export const lessonMcq = (l) => l.mcq.map((q, i) => ({ id: q.id || `L:${l.id}:${i}`, cat: l.fach, lesson: l.id, q: q.q, o: q.o, a: 0, x: q.x, xEn: q.xEn, ...(q.ck ? { ck: q.ck } : {}), ...(q.created ? { created: q.created } : {}) }));
+export const lessonMcq = (l) => l.mcq.map((q, i) => ({ id: q.id || `L:${l.id}:${i}`, cat: l.fach, lesson: l.id, q: q.q, o: q.o, a: 0, x: q.x, xEn: q.xEn, ...(q.ck ? { ck: q.ck } : {}), ...(q.created ? { created: q.created } : {}), ...stilFields(q) }));
 export const ALL_LESSON_MCQ = () => LESSONS.flatMap(lessonMcq);
 export { FAECHER };
 
@@ -451,6 +452,11 @@ export function prevSchoolDay(now = new Date()) {
 }
 
 const unasked = (q) => !store.get().quiz[q.id];
+// Lektionen, aus denen schon mindestens eine Frage richtig beantwortet wurde
+export function knownLessons() {
+  const st = store.get().quiz;
+  return new Set(ALL_LESSON_MCQ().filter((q) => st[q.id] && st[q.id].r > 0).map((q) => q.lesson));
+}
 // Ungestellte Fragen zuerst, dann die übrigen (jeweils gewichtet)
 function unaskedFirst(arr, k, wf) {
   const a = wpick(arr.filter(unasked), k, wf);
@@ -522,7 +528,11 @@ export function buildQuiz(category = 'Gemischt', n = 10, extraVocab = [], { morn
   if (category.startsWith('Dönüş: ')) category = 'Ders: ' + category.slice(7);
   const vocabPool = [...VOCAB, ...extraVocab];
   const prio = weekTestFaecher();
-  const wq = (q) => weight(q.id, prio);
+  // Fragestil: Lektion schon einmal richtig beantwortet → indirekte/Physio-Bezug-Fragen öfter, sonst zuerst die direkten.
+  // Thementest vor einer Prüfung („Lektion: …“): immer mit Schwerpunkt auf indirekt/Physio-Bezug.
+  const known = knownLessons();
+  const examMode = category.startsWith('Lektion: ');
+  const wq = (q) => weight(q.id, prio) * stilFactor(q, examMode || known.has(q.lesson));
   const wpickQ = (arr, k) => wpick(arr, k, wq);
   // Vokabeln: Gewicht aus beiden Richtungen zusammen
   const wv = (v) => Math.max(weight(`g:vde:${v.id}`), weight(`g:vtr:${v.id}`));

@@ -1,6 +1,7 @@
 // Ders-Notları = mitgelieferte Lektionen (js/data/lessons.js) + Zeilen aus der Notion-Datenbank „FizyoLern Sorular“.
 // Die Notion-Zeilen liegen nur im Browser (getPrivate().lessonRows) und gewinnen bei gleicher Frage.
 // LESSONS und FAECHER werden an Ort und Stelle aktualisiert, damit alle Importe die neuen Daten sehen.
+import { stilFields } from './stil.js';
 import { LESSONS as BUILTIN } from './data/lessons.js';
 import { getPrivate } from './private.js';
 import { canonFach } from './faecher.js';
@@ -29,10 +30,10 @@ export function rowToItem(r) {
     case 'MCQ': {
       const o = [r.antwort, ...r.ablenker].map((s) => (s || '').trim()).filter(Boolean);
       if (o.length !== 4 || new Set(o).size !== 4 || !r.frage) return null;
-      return { id: 'N:' + r.h, q: r.frage, o, x: r.erkl || '', ...(r.erklEn ? { xEn: r.erklEn } : {}) };
+      return { id: 'N:' + r.h, q: r.frage, o, x: r.erkl || '', ...(r.erklEn ? { xEn: r.erklEn } : {}), ...stilFields(r) };
     }
     case 'Offen':
-      return r.frage && r.kw.length ? { id: 'NO:' + r.h, q: r.frage, a: r.antwort || '', kw: r.kw } : null;
+      return r.frage && r.kw.length ? { id: 'NO:' + r.h, q: r.frage, a: r.antwort || '', kw: r.kw, ...(r.erkl ? { x: r.erkl } : {}), ...stilFields(r) } : null;
     case 'Wort':
       return r.frage && r.antwort ? { de: r.frage, tr: r.antwort, ex: r.erkl || '', ...(r.antwortEn ? { en: r.antwortEn } : {}) } : null;
     default:

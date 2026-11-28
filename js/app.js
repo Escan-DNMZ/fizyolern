@@ -1,3 +1,4 @@
+import { stilFields, isApplied, isIndirect, konzeptOpen, revealHtml, foundHtml, KONZEPT_DAYS } from './stil.js';
 import * as store from './store.js';
 import { t, tx, lang, setLang, flag, locale, LANGS } from './i18n.js';
 import './strings.js';
@@ -68,7 +69,7 @@ const vocabCategories = () => [...new Set([...gwWords(), ...BASE_VOCAB].map((v) 
 
 // Offene Fragen: zuerst die aus den Notion-Ders-Notları, dann die allgemeinen
 const allOpen = () => [
-  ...LESSONS.flatMap((l) => l.open.map((q, i) => ({ id: q.id || `LO:${l.id}:${i}`, cat: l.fach, lesson: l.id, q: q.q, a: q.a, kw: q.kw }))),
+  ...LESSONS.flatMap((l) => l.open.map((q, i) => ({ id: q.id || `LO:${l.id}:${i}`, cat: l.fach, lesson: l.id, q: q.q, a: q.a, kw: q.kw, ...(q.x ? { x: q.x } : {}), ...stilFields(q) }))),
   ...OPEN,
 ];
 const lessonVocab = (filter) => LESSONS.filter(filter).flatMap((l) => l.vocab.map((v) => ({ ...v, id: 'lv:' + v.de, cat: l.fach })));
@@ -1036,8 +1037,9 @@ function renderQuizQuestion() {
       if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(ok ? 15 : [30, 40, 30]);
       saveQuiz();
       store.recordQuiz(q.id, ok);
+      if (isIndirect(q)) store.recordKonzept(q.id, ok); // indirekte Frage: richtig = Konzept gefunden
     }
-    $('#after').innerHTML = `<div class="explain">${ok ? t('quiz.right') : t('quiz.wrong')}${esc(tx(q, 'x'))}</div>${btn3d(`${q.q} ${q.opts[q.ans]} ${q.x}`, { style: 'margin:0 0 10px' })}<button class="btn block" id="next">${quiz.i + 1 < quiz.qs.length ? t('quiz.next') : t('quiz.result')}</button>`;
+    $('#after').innerHTML = `<div class="explain">${ok ? t('quiz.right') : t('quiz.wrong')}${esc(tx(q, 'x'))}</div>${revealHtml(q, esc)}${btn3d(`${q.q} ${q.opts[q.ans]} ${q.x}`, { style: 'margin:0 0 10px' })}<button class="btn block" id="next">${quiz.i + 1 < quiz.qs.length ? t('quiz.next') : t('quiz.result')}</button>`;
     $('#next').addEventListener('click', () => { quiz.i++; saveQuiz(); renderQuizQuestion(); });
     if (record) $('#next').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
@@ -1090,16 +1092,24 @@ function renderOpenList() {
   const st = store.get().open;
   const all = allOpen();
   const cats = [...new Set(all.map((q) => q.cat))];
+  // Fragen, bei denen das Konzept nicht gefunden wurde (bis es an zwei verschiedenen Tagen gefunden ist) – ohne das Konzept zu verraten
+  const kz = store.get().konzept;
+  const missed = all.filter((q) => konzeptOpen(kz[q.id]));
+  const missHtml = missed.length ? `
+    <div class="section-title">${t('stil.missH', { n: missed.length })}</div>
+    <p class="muted small" style="padding:0 4px;margin:0 0 6px">${t('stil.missSub')}</p>
+    <div class="list">${missed.map((q) => `<a href="#/soru/${encodeURIComponent(q.id)}"><span class="grow small" lang="de">${esc(q.q)}</span><span class="badge warn">🎯 ${(kz[q.id].ok || []).length}/${KONZEPT_DAYS}</span></a>`).join('')}</div>` : '';
   view.innerHTML = `
     <a class="card row" href="#/sozlu" style="text-decoration:none;color:inherit;border:2px solid var(--accent)"><span class="grow"><div class="eyebrow">${t('sat.oral')}</div><h2>${t('oral.cardH')}</h2><div class="muted small">${t('oral.cardSub')}</div></span><span class="chev">›</span></a>
     <p class="muted small" style="padding:0 4px">${t('open.intro')}</p>
+    ${missHtml}
     ${cats.map((c) => `
       <div class="section-title" lang="de">${esc(c)}</div>
       <div class="list">
         ${all.filter((q) => q.cat === c).map((q) => {
           const r = st[q.id];
           const badge = !r ? `<span class="badge">${t('badge.new')}</span>` : r.score >= 0.75 ? `<span class="badge good">${t('badge.good')}</span>` : r.score >= 0.4 ? `<span class="badge warn">${t('badge.partial')}</span>` : `<span class="badge bad">${t('badge.again')}</span>`;
-          return `<a href="#/soru/${encodeURIComponent(q.id)}"><span class="grow small">${esc(q.q)}</span>${badge}</a>`;
+          return `<a href="#/soru/${encodeURIComponent(q.id)}"><span class="grow small">${esc(q.q)}</span>${konzeptOpen(kz[q.id]) ? '<span class="badge warn">🎯</span>' : ''}${badge}</a>`;
         }).join('')}
       </div>`).join('')}
   `;
@@ -1109,6 +1119,7 @@ function renderOpenQuestion([id]) {
   const all = allOpen();
   const q = all.find((x) => x.id === id);
   if (!q) { view.innerHTML = `<p class="empty">${t('open.notFound')}</p><a class="btn block" href="#/sorular">${t('route.sorular')}</a>`; return; }
+  const applied = isApplied(q);
   view.innerHTML = `
     <div class="card">
       <span class="badge">${esc(q.cat)}</span>
@@ -1129,16 +1140,26 @@ function renderOpenQuestion([id]) {
       <div class="card">
         <h3 style="margin-top:0">${t('open.kw', { h: hits.filter((h) => h.hit).length, n: hits.length })}</h3>
         ${hits.map((h) => `<span class="kw ${h.hit ? 'hit' : 'miss'}">${h.hit ? '✓' : '✗'} ${esc(h.k.split('|')[0])}</span>`).join('')}
+        ${revealHtml(q, esc)}
         <h3>${t('open.model')}</h3>
-        <p class="small">${esc(q.a)}</p>${btn3d(`${q.q} ${q.a}`, { style: 'margin-bottom:10px' })}
-        <h3>${t('open.rate')}</h3>
+        <p class="small" lang="de">${esc(q.a)}</p>${q.x ? `<div class="tr-box small" style="margin:0 0 10px">${esc(q.x)}</div>` : ''}${btn3d(`${q.q} ${q.a}`, { style: 'margin-bottom:10px' })}
+        ${applied ? foundHtml() : ''}
+        <h3>${t(applied ? 'stil.qExplain' : 'open.rate')}</h3>
         <div class="grid2" style="grid-template-columns:1fr 1fr 1fr">
           <button class="btn danger" data-s="0">${t('open.no')}</button>
           <button class="btn plain" data-s="0.5">${t('open.partly')}</button>
           <button class="btn" data-s="1">${t('open.yes')}</button>
         </div>
       </div>`;
+    // indirekt / Physio-Bezug: erst „Kavramı buldun mu?“, dann „Açıklayabildin mi?“ – getrennt gespeichert
+    let found = null;
+    $$('[data-kz]').forEach((b) => b.addEventListener('click', () => {
+      found = b.dataset.kz === '1';
+      $$('[data-kz]').forEach((x) => x.classList.toggle('on', x === b));
+    }));
     $$('[data-s]').forEach((b) => b.addEventListener('click', () => {
+      if (applied && found === null) { toast(t('stil.pickFirst')); return; }
+      if (applied) store.recordKonzept(q.id, found);
       // Mittelwert aus Schlüsselbegriffen und Selbsteinschätzung
       store.recordOpen(q.id, (score + +b.dataset.s) / 2);
       delete drafts[q.id];

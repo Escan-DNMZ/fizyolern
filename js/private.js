@@ -1,5 +1,6 @@
 // Private Daten (Wochenplan, Fehlerliste, Notion-Links) – werden nicht veröffentlicht.
 // Sie kommen aus private/fizyolern-ozel.json und werden nur im Browser des Geräts gespeichert.
+import { stilFields } from './stil.js';
 import { t } from './i18n.js';
 import './strings.js';
 
@@ -38,7 +39,7 @@ export function cleanPrivate(obj) {
       ...(f.a !== undefined ? { a: str(f.a, 2000) } : {}), ...(f.tr !== undefined ? { tr: str(f.tr, 2000) } : {}),
     })).filter((f) => f.id),
     gw: objs(obj.gw, 5000).map((w) => ({ id: str(w.id, 300), de: str(w.de, 300), tr: str(w.tr, 500), ...(w.en ? { en: str(w.en, 500) } : {}), ex: str(w.ex, 1000), cat: str(w.cat, 100), stufe: str(w.stufe, 50), next: date(w.next) })).filter((w) => w.id && w.de),
-    lessonRows: objs(obj.lessonRows, 20000).filter((r) => /^[0-9a-f]{16}$/.test(r.h)).map((r) => ({ h: r.h, fach: str(r.fach, 100), lektion: str(r.lektion, 200), typ: str(r.typ, 20), frage: str(r.frage), antwort: str(r.antwort), ablenker: strs(r.ablenker, 1000).slice(0, 3), erkl: str(r.erkl), kw: strs(r.kw, 200).slice(0, 20), ...(iso(r.created) ? { created: r.created } : {}),
+    lessonRows: objs(obj.lessonRows, 20000).filter((r) => /^[0-9a-f]{16}$/.test(r.h)).map((r) => ({ h: r.h, fach: str(r.fach, 100), lektion: str(r.lektion, 200), typ: str(r.typ, 20), frage: str(r.frage), antwort: str(r.antwort), ablenker: strs(r.ablenker, 1000).slice(0, 3), erkl: str(r.erkl), kw: strs(r.kw, 200).slice(0, 20), ...stilFields(r), ...(iso(r.created) ? { created: r.created } : {}),
       // nur Kurspaket (js/kurs.js): englische Hilfstexte und Checklisten-Ziel – fehlen bei Notion-Zeilen
       ...(r.erklEn ? { erklEn: str(r.erklEn) } : {}), ...(r.antwortEn ? { antwortEn: str(r.antwortEn, 500) } : {}), ...(typeof r.ck === 'string' && /^ck:[0-9a-f]{16}$/.test(r.ck) ? { ck: r.ck } : {}) })),
     exams: objs(obj.exams, 500).map((e) => ({ typ: e.typ === 'Sınav' ? 'Sınav' : 'Ödev', fach: str(e.fach, 100), topic: str(e.topic, 300), date: date(e.date), done: !!e.done, note: str(e.note, 500) })).filter((e) => e.date),
