@@ -1,10 +1,12 @@
 // Lokaler Speicher (localStorage) + Spaced-Repetition-Logik
+import { stilFields, stepKonzept } from './stil.js';
 const KEY = 'fizyo.v1';
 
 const DEFAULT = () => ({
   srs: {},          // kartId -> { int, due, reps, lapses }
   quiz: {},         // frageId -> { r, w, last }
   open: {},         // frageId -> { score, last }
+  konzept: {},      // frageId -> { h, m, last, miss, ok } – „Konzept gefunden?“ bei indirekten Fragen (js/stil.js)
   days: {},         // 'YYYY-MM-DD' -> { cards, quiz, quizRight, open, lesson, lesson2, muscleId, boneId }
   start: null,      // erster Nutzungstag 'YYYY-MM-DD' (für den Bericht)
   learned: {},      // strukturId -> datum
@@ -44,7 +46,7 @@ function dict(x, fn) {
   }
   return out;
 }
-const DAY_NUM = ['cards', 'quiz', 'quizRight', 'open', 'cases', 'oral'];
+const DAY_NUM = ['cards', 'quiz', 'quizRight', 'open', 'cases', 'oral', 'kzH', 'kzN'];
 const DAY_RN = ['wordsMorning', 'wordsReturn', 'wordsWeek', 'lmQuiz', 'pruef'];
 const DAY_ARR = ['wrong', 'words', 'fehlerSeen']; // müssen Listen sein
 const DAY_OBJ = ['donus', 'wordRes'];          // müssen Objekte sein
@@ -75,7 +77,7 @@ function cleanQuizRun(r) {
     if (opts.length < 2 || opts.length > 8 || !Number.isInteger(q.ans) || q.ans < 0 || q.ans >= opts.length) return null;
     qs.push({
       id: str(q.id, 300), cat: str(q.cat, 100), q: str(q.q, 3000), opts, ans: q.ans, x: str(q.x, 3000),
-      ...(q.xEn ? { xEn: str(q.xEn, 3000) } : {}), ...(q.lesson ? { lesson: str(q.lesson, 200) } : {}), ...(q.fach ? { fach: str(q.fach, 100) } : {}), ...(q.badge ? { badge: str(q.badge, 120) } : {}),
+      ...(q.xEn ? { xEn: str(q.xEn, 3000) } : {}), ...(q.lesson ? { lesson: str(q.lesson, 200) } : {}), ...(q.fach ? { fach: str(q.fach, 100) } : {}), ...(q.badge ? { badge: str(q.badge, 120) } : {}), ...stilFields(q),
     });
   }
   const n = qs.length;
@@ -99,6 +101,8 @@ export function sanitize(raw) {
       ...(date(v.lastWrong) ? { lastWrong: v.lastWrong } : {}), ...(Array.isArray(v.okDays) ? { okDays: [...new Set(strArr(v.okDays).filter((x) => DATE.test(x)))].sort().slice(-5) } : {}),
     } : undefined)),
     open: dict(s.open, (v) => (isObj(v) ? { score: num(v.score, 0, 1), ...(date(v.last) ? { last: v.last } : {}) } : undefined)),
+    konzept: dict(s.konzept, (v) => (isObj(v) ? { h: num(v.h), m: num(v.m), ...(date(v.last) ? { last: v.last } : {}),
+      ...(date(v.miss) ? { miss: v.miss, ok: [...new Set(strArr(v.ok).filter((x) => DATE.test(x)))].sort().slice(-5) } : {}) } : undefined)),
     days: dict(s.days, (v, k) => (DATE.test(k) ? cleanDay(v) : undefined)),
     start: date(s.start) || null,
     learned: dict(s.learned, (v) => date(v)),
@@ -114,8 +118,8 @@ export function sanitize(raw) {
       mcq: rn(m.mcq) || { r: 0, n: 0 }, open: isObj(m.open) ? { score: num(m.open.score), n: num(m.open.n) } : { score: 0, n: 0 },
       topics: dict(m.topics, (v) => rn(v)),
       // Ergebnisdetails (werden beim Anzeigen escaped)
-      wrong: (Array.isArray(m.wrong) ? m.wrong : []).filter(isObj).slice(0, 100).map((w) => ({ q: str(w.q), pick: w.pick == null ? null : str(w.pick), a: str(w.a), x: str(w.x), xEn: str(w.xEn), topic: str(w.topic, 100) })),
-      openRes: (Array.isArray(m.openRes) ? m.openRes : []).filter(isObj).slice(0, 20).map((o) => ({ q: str(o.q), text: str(o.text, 5000), a: str(o.a, 5000), score: num(o.score, 0, 1),
+      wrong: (Array.isArray(m.wrong) ? m.wrong : []).filter(isObj).slice(0, 100).map((w) => ({ q: str(w.q), pick: w.pick == null ? null : str(w.pick), a: str(w.a), x: str(w.x), xEn: str(w.xEn), topic: str(w.topic, 100), ...stilFields(w) })),
+      openRes: (Array.isArray(m.openRes) ? m.openRes : []).filter(isObj).slice(0, 20).map((o) => ({ q: str(o.q), text: str(o.text, 5000), a: str(o.a, 5000), score: num(o.score, 0, 1), ...stilFields(o),
         hits: (Array.isArray(o.hits) ? o.hits : []).filter(isObj).slice(0, 20).map((h) => ({ k: str(h.k, 200), hit: !!h.hit })) })),
     })),
     // laufender Deneme sınavı / Fall: nur übernehmen, wenn die Struktur stimmt (sonst neu starten)
@@ -428,6 +432,15 @@ export function wrongSince(n = 7) {
   const ids = new Set();
   for (let k = 0; k < n; k++) ((state.days[today(-k)] || {}).wrong || []).forEach((id) => ids.add(id));
   return [...ids];
+}
+
+// „Konzept gefunden?“ bei einer indirekten Frage (Selbsteinschätzung bzw. Multiple Choice richtig/falsch)
+export function recordKonzept(qid, found) {
+  state.konzept[qid] = stepKonzept(state.konzept[qid], !!found, today());
+  const d = day();
+  d.kzN = (d.kzN || 0) + 1;
+  if (found) d.kzH = (d.kzH || 0) + 1;
+  save();
 }
 
 export function recordOpen(qid, score) {

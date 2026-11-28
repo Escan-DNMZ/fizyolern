@@ -1,5 +1,6 @@
 // Erstellt einen Statusbericht als fertigen Prompt für Claude (zum Kopieren/Teilen).
 // Enthält nur Lernfortschritt – niemals den Notion-Token.
+import { konzeptStats, KONZEPT_DAYS } from './stil.js';
 import * as store from './store.js';
 import { LESSONS } from './lessons.js';
 import { MCQ } from './data/questions.js';
@@ -206,6 +207,21 @@ export function buildReport({ details = false } = {}) {
     });
   }
   if (openWeak) lines.push(t('rep.openWeak', { n: openWeak }));
+
+  // Indirekte Fragen: wie oft das gefragte Konzept gefunden wurde (gesamt seit Start getrennt von den letzten 7 Tagen)
+  const kq = Object.create(null);
+  for (const l of LESSONS) {
+    l.mcq.forEach((q, i) => { kq[q.id || `L:${l.id}:${i}`] = q; });
+    l.open.forEach((q, i) => { kq[q.id || `LO:${l.id}:${i}`] = q; });
+  }
+  const kz = konzeptStats(s.konzept, s.days, [...Array(7)].map((_, i) => daysAgo(i)), (id) => kq[id] || null);
+  if (kz.n) {
+    lines.push('');
+    lines.push(t('rep.kz', { p: kz.pct, h: kz.h, n: kz.n }) + (kz.n7 ? t('rep.kz7', { p: kz.pct7, h: kz.h7, n: kz.n7 }) : t('rep.kz7none')));
+    // Konzeptnamen stammen aus den eigenen Notion-Fragen → nur mit „details“, sonst nur die Anzahl
+    if (kz.top.length) lines.push(details ? t('rep.kzTop', { x: kz.top.map((k) => `${k.name} (${k.n}×)`).join(' · ') }) : t('rep.kzTopN', { n: kz.top.length }));
+    if (kz.open) lines.push(t('rep.kzOpen', { n: kz.open, need: KONZEPT_DAYS }));
+  }
 
   lines.push('');
   lines.push(t('rep.ask'));

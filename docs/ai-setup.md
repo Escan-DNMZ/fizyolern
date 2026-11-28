@@ -97,7 +97,7 @@ Never deliver a lesson note without its question rows. Base the rows on the
 note's content, including any mini test at the end of the note.
 
 Columns in this order (CSV header exactly):
-Frage,Typ,Fach,Lektion,Antwort,Ablenker 1,Ablenker 2,Ablenker 3,Erklärung TR,Schlüsselbegriffe,Gizle
+Frage,Typ,Fach,Lektion,Antwort,Ablenker 1,Ablenker 2,Ablenker 3,Erklärung TR,Schlüsselbegriffe,Gizle,Stil,Konzept,Physio-Bezug
 
 One row per item. Typ is one of: Kern, MCQ, Offen, Wort.
 - Fach = subject name (see above). Lektion = the lesson title, the same for all rows of this lesson.
@@ -119,6 +119,21 @@ One row per item. Typ is one of: Kern, MCQ, Offen, Wort.
   "auf|richten"); Antwort = translation in my helper language;
   Erklärung TR = a short German example sentence.
 - Gizle = empty.
+- Question style (columns Stil, Konzept, Physio-Bezug). Teachers often ask indirectly: they describe a
+  situation, a patient or an observation and never name the term. So for EVERY topic of the lesson write
+  at least one indirect question and at least one Physio-Bezug question (MCQ or Offen):
+  - Stil = Indirekt: the question describes a situation/patient/observation; the name of the concept
+    must NOT appear in the Frage. It goes in Konzept (e.g. "Windkesseleffekt") and, for Offen rows,
+    also in Schlüsselbegriffe (and in the model answer).
+    Example: not "Erklären Sie den Windkesseleffekt." but "Das Herz pumpt nur stoßweise. Warum fließt
+    das Blut in den Organen trotzdem auch in der Herzpause weiter?"
+  - Stil = Physio-Bezug: the question asks what the topic means in physiotherapy practice (what do I
+    do with this patient, and why). Konzept = the concept behind it.
+  - Stil empty or Direkt: a normal question that names the term.
+  - Physio-Bezug column (optional, any row): one German sentence starting "In der Physiotherapie
+    bedeutet das …". The app shows it after the answer.
+  The app shows Konzept only after the answer ("this question was really asking about …"), never on the
+  question screen, so don't put the concept into Lektion-independent hints inside the Frage either.
 CSV rules: UTF-8, comma-separated, every field in double quotes, no line breaks
 inside fields.
 

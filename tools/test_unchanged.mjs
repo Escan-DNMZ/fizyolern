@@ -130,6 +130,8 @@ function snapshot() {
   s.checkliste = { faecher: CK.ckFaecher(), items: P.ckList().map((c) => [c.id, CK.questionsOf(c.id).map((q) => q.id), CK.summary(c.fach)]), allowed: Q.ALL_LESSON_MCQ().map((q) => [q.id, CK.allowedInDaily(q.id), CK.ckWeight(q.id)]) };
   s.reverse = R.reverseCards().map((c) => c.id);
   s.backup = store.sanitize(JSON.parse(JSON.stringify(store.get())));
+  // „konzept“ (Fragestil, js/stil.js) kam später dazu: leer = alter Stand, dann nicht mitvergleichen
+  if (s.backup.konzept && !Object.keys(s.backup.konzept).length) delete s.backup.konzept;
   return JSON.parse(JSON.stringify(s));
 }
 

@@ -112,6 +112,18 @@ New questions without an app update. **This database is the only way new lessons
 | `Erklärung TR` | Text | explanation |
 | `Schlüsselbegriffe` | Text | key terms for open questions, separated by commas; `a\|b` = alternatives |
 | `Gizle` | Checkbox | hide this row |
+| `Stil` | Select (optional) | `Direkt` · `Indirekt` · `Physio-Bezug`. Empty = `Direkt`, so old rows keep working |
+| `Konzept` | Text (optional) | the concept the question is really asking about, e.g. `Windkesseleffekt`. Shown only after the answer |
+| `Physio-Bezug` | Text (optional) | one sentence "In der Physiotherapie bedeutet das …", shown after the answer |
+
+**Question style.** Many teachers ask indirectly: they describe a situation or a patient and never name the term. Mark such rows with `Stil` = `Indirekt` and write the term into `Konzept` (and into `Schlüsselbegriffe` for open questions), **not** into `Frage`. `Physio-Bezug` marks questions about the use in physiotherapy practice. What the app does with it:
+
+- A new lesson starts with direct questions. As soon as one question of the lesson was answered correctly, its indirect and Physio-Bezug questions come up much more often. Topic tests in the Exam tab, the mock exam and the oral exam prefer them from the start.
+- After the answer the app shows "this question was really asking about: *Konzept*", the model answer and the Physio-Bezug. If `Konzept` is empty, it uses the first key term (open question) or the correct answer (MCQ).
+- For open and oral questions you rate two things separately: *did I find the concept?* and *could I explain it?* Questions whose concept you missed get a 🎯 and their own section at the top of the open-question list until you find the concept on two different days. A wrong answer to an indirect MCQ counts as "concept not found".
+- The daily report has a line with your concept hit rate (overall and last 7 days).
+
+Rule for whoever writes the rows (you or an AI): for every topic at least one indirect and one Physio-Bezug question.
 
 ---
 

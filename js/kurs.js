@@ -4,6 +4,7 @@
 //  • Das Paket wird Feld für Feld geprüft (cleanKurs), unbekannte Felder fallen weg.
 //  • Gespeichert wird nur auf dem Gerät (localStorage „fizyo.kurs“), getrennt von fizyo.v1 und fizyo.private.
 //  • Laden über das Netz nur von https-Adressen bzw. derselben Herkunft; die CSP in index.html entscheidet zusätzlich.
+import { stilFields } from './stil.js';
 import { cleanPrivate, setKursLayer, KURS_KEY } from './private.js';
 import { refreshLessons, FAECHER } from './lessons.js';
 import { t, locale } from './i18n.js';
@@ -34,6 +35,7 @@ export function cleanRow(r) {
     ...(str(r.erklEn) ? { erklEn: str(r.erklEn) } : {}), ...(str(r.antwortEn, 500) ? { antwortEn: str(r.antwortEn, 500) } : {}),
     ...(typeof r.ck === 'string' && /^ck:[0-9a-f]{16}$/.test(r.ck) ? { ck: r.ck } : {}),
     ...(iso(r.created) ? { created: r.created } : {}),
+    ...stilFields(r), // Fragestil, Konzept, Physio-Bezug (js/stil.js)
   };
   if (!row.fach || !row.frage) return null;
   if (row.typ === 'MCQ') {
