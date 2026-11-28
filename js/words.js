@@ -9,7 +9,27 @@ import './strings.js';
 import { fold, close, abbreviations } from './fuzzy.js';
 
 export const WORDS_PER_DAY = 5;
-const BOX_DAYS = [0, 1, 3, 7, 14, 30, 60]; // Leitner-Fächer → Tage bis zur nächsten Wiederholung
+// Leitner-Fächer → Tage bis zur nächsten Wiederholung nach einer richtigen Antwort.
+// (Früher 1/3/7 …: ein gewusstes Wort kam gleich am nächsten Tag wieder und die Wiederholungen füllten alle Plätze.)
+export const BOX_DAYS = [0, 3, 7, 14, 30, 60, 120];
+export const MAX_REVIEW = 3; // höchstens so viele Wiederholungen pro Tag, solange es noch ungesehene Wörter gibt
+
+// Tagesauswahl aus der geordneten Kandidatenliste [{ w, due }] (due = true: fällige Wiederholung):
+// höchstens MAX_REVIEW Wiederholungen, der Rest neue Wörter; gibt es von einer Sorte zu wenig, füllt die andere auf
+export function planWords(list, n = WORDS_PER_DAY) {
+  const due = list.filter((x) => x.due), fresh = list.filter((x) => !x.due);
+  const rev = due.slice(0, fresh.length ? Math.max(MAX_REVIEW, n - fresh.length) : n);
+  return [...rev, ...fresh.slice(0, n - rev.length)].slice(0, n).map((x) => x.w);
+}
+
+// Nächster Stand eines Worts: richtig → ein Fach weiter; falsch → Fach 1 und morgen wieder;
+// fast richtig (Artikel) → Fach bleibt, gleicher Abstand wie das Fach (nicht mehr täglich)
+export function stepWord(s, ok, near = false) {
+  if (near) return { box: s.box, days: Math.max(1, BOX_DAYS[s.box]) };
+  if (!ok) return { box: 1, days: 1 };
+  const box = Math.min(s.box + 1, BOX_DAYS.length - 1);
+  return { box, days: BOX_DAYS[box] };
+}
 
 // Partizip II der trennbaren Verben aus dem Grundwortschatz (unregelmäßige Formen von Hand)
 const PARTIZIP = {
@@ -49,7 +69,8 @@ function todayCats() {
   return new Set(faecher.map(norm).flatMap((f) => FACH_CAT[f] || []).map((c) => 'GW · ' + c));
 }
 
-// Priorität: in der App fällig → laut Notion fällig → „Lerne“ → „Neu“ → Rest; passende Kategorie zuerst
+// Priorität: in der App fällig (unsichere = niedriges Fach zuerst, dann am längsten wartende) → laut Notion fällig → „Lerne“ → „Neu“ → Rest; passende Kategorie zuerst
+// Ergebnis: [{ w, due }] – due = fällige Wiederholung eines schon geübten Worts
 function candidates(exclude = new Set()) {
   const st = state();
   const today = store.today();
@@ -66,8 +87,8 @@ function candidates(exclude = new Set()) {
     .filter((w) => !exclude.has(w.id))
     .map((w) => ({ w, t: tier(w), c: cats.has(w.cat) ? 0 : 1 }))
     .filter((x) => x.t < 9)
-    .sort((a, b) => a.t - b.t || a.c - b.c)
-    .map((x) => x.w);
+    .sort((a, b) => a.t - b.t || (a.t === 0 ? st[a.w.id].box - st[b.w.id].box || (st[a.w.id].due < st[b.w.id].due ? -1 : st[a.w.id].due > st[b.w.id].due ? 1 : 0) : a.c - b.c))
+    .map((x) => ({ w: x.w, due: x.t === 0 }));
 }
 
 // Die 5 Wörter des Tages (einmal pro Tag festgelegt)
@@ -75,7 +96,7 @@ export function todaysWords() {
   const d = store.day();
   const words = allWords();
   if (!d.words || !d.words.length) {
-    d.words = candidates().slice(0, WORDS_PER_DAY).map((w) => w.id);
+    d.words = planWords(candidates()).map((w) => w.id);
     store.save();
   }
   return d.words.map((id) => words.find((w) => w.id === id)).filter(Boolean);
@@ -98,23 +119,21 @@ export function markKnown(id) {
   s.known = (s.known || 0) + 1;
   st[id] = s;
   const d = store.day();
-  const next = candidates(new Set(d.words)).find(Boolean);
+  // Ersatz: lieber ein neues Wort als noch eine Wiederholung
+  const rest = candidates(new Set(d.words));
+  const next = (rest.find((x) => !x.due) || rest[0] || {}).w || null;
   d.words = d.words.map((w) => (w === id && next ? next.id : w));
   store.save();
-  return next || null;
+  return next;
 }
 
 export function recordWord(id, ok, near = false) {
   const st = state();
   const s = st[id] || { box: 0, r: 0, w: 0 };
-  if (near) {
-    // fast richtig (z. B. Artikel falsch): Fach bleibt, morgen wiederholen
-    s.due = store.today(1);
-    s.c = (s.c || 0) + 1;
-  } else {
-    s.box = ok ? Math.min(s.box + 1, BOX_DAYS.length - 1) : 1;
-    s.due = store.today(BOX_DAYS[s.box]);
-  }
+  const n = stepWord(s, ok, near);
+  s.box = n.box;
+  s.due = store.today(n.days);
+  if (near) s.c = (s.c || 0) + 1;
   if (ok) s.r = (s.r || 0) + 1; else if (!near) s.w = (s.w || 0) + 1;
   s.last = store.today();
   st[id] = s;
