@@ -312,6 +312,7 @@ The app is a website that can be installed like an app. It is free, needs no acc
 All progress (cards, test history, streak, settings) lives **only in this browser on this device**. There is no cloud copy.
 - **Back up:** ⚙️ Settings → **Download backup**. This saves a file `fizyolern-yedek-<date>.json`; keep it in iCloud Drive, Google Drive or e-mail it to yourself.
 - **Restore:** on the new device, install the app, then use ⚙️ Settings → **Restore backup** and choose the file.
+- **Automatic backup:** on the first start of each day the app keeps a copy of your progress on the same device (last 3 days). ⚙️ Settings → **Automatic backup** → **Restore** brings one back; your current progress is kept as today's copy first. This protects against a mistake inside the app, not against losing the phone or clearing the browser data. For that you still need the downloaded file.
 - **The Notion key is not part of the backup** (on purpose). Paste it again on the new device.
 - **Data can be lost** if you delete the app, clear the browser's website data, or use a private/incognito window. Make a backup from time to time, e.g. every Saturday.
 
@@ -412,7 +413,7 @@ The app finds the pages by title. Titles work in **English, German or Turkish**.
 | A mistake card has no gap | Make the answer **bold** in Notion. Lines without bold text become "remember" cards. |
 | Changes in Notion don't show up | Tap ⚙️ Settings → **Update now**. The app updates by itself at most every 3 hours. |
 | The phone shows an old version | Close the app completely and open it again. The new version loads in the background, then appears on the next start. |
-| Progress is gone | The browser data was cleared or a different browser or private window is in use. Restore your last backup (Settings → Restore backup). |
+| Progress is gone | The browser data was cleared or a different browser or private window is in use. If the data is still on the device, try Settings → Automatic backup → Restore; otherwise restore your last backup file (Settings → Restore backup). |
 
 ---
 

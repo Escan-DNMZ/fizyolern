@@ -2,6 +2,8 @@
 import { stilFields, stepKonzept } from './stil.js';
 const KEY = 'fizyo.v1';
 export const RESCUE = 'fizyo.v1.rescue'; // Kopie eines Stands, der sich nicht laden ließ (siehe load)
+export const SNAP = 'fizyo.v1.snap';     // tägliche automatische Sicherung: [{ d: 'YYYY-MM-DD', raw: gespeicherter Stand }]
+export const SNAP_KEEP = 3;              // so viele Tage bleiben
 
 const DEFAULT = () => ({
   srs: {},          // kartId -> { int, due, reps, lapses }
@@ -220,6 +222,7 @@ function load() {
   if (raw) {
     try {
       const s = sanitize(JSON.parse(raw));
+      snapshot(raw, s);
       if (migrate(s)) try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* beim nächsten Speichern */ }
       return s;
     } catch (e) {
@@ -231,6 +234,65 @@ function load() {
   const s = DEFAULT();
   migrate(s); // neuer Stand: nichts zu reparieren, nur als erledigt merken
   return s;
+}
+
+// ───── Tägliche automatische Sicherung (nur auf dem Gerät, im selben localStorage) ─────
+// Beim ersten Start des Tages wird der Stand so aufgehoben, wie er geladen wurde (= Ende des Vortags).
+// Schutz vor Datenverlust durch einen Fehler in der App: der Stand lässt sich in den Einstellungen zurückholen.
+// (als function, nicht const: wird schon beim Laden weiter oben gebraucht)
+function hasProgress(s) { return Object.keys(s.days).length > 0 || Object.keys(s.srs).length > 0 || Object.keys(s.quiz).length > 0; }
+function readSnaps() {
+  try {
+    const a = JSON.parse(localStorage.getItem(SNAP) || '[]');
+    return (Array.isArray(a) ? a : []).filter((x) => isObj(x) && date(x.d) && typeof x.raw === 'string' && x.raw.length < 5e6).sort((a, b) => (a.d < b.d ? -1 : 1));
+  } catch (e) { return []; }
+}
+function snapshot(raw, s) {
+  try {
+    if (!hasProgress(s)) return; // ein leerer Stand verdrängt keine Sicherung
+    const list = readSnaps();
+    if (list.some((x) => x.d >= today())) return; // heute schon gesichert
+    list.push({ d: today(), raw });
+    while (list.length > SNAP_KEEP) {
+      // Die älteste Sicherung fällt weg – außer sie ist viel größer als die neueste: dann ist der Stand
+      // vermutlich zwischendurch verloren gegangen, und die große (volle) Sicherung bleibt stehen.
+      list.splice(list[0].raw.length > 2 * list[list.length - 1].raw.length ? 1 : 0, 1);
+    }
+    // Speicher voll → mit weniger Sicherungen versuchen (die älteste bleibt am längsten)
+    for (let n = list.length; n >= 1; n--) {
+      try { localStorage.setItem(SNAP, JSON.stringify(n === list.length ? list : [...list.slice(0, n - 1), list[list.length - 1]])); return; } catch (e) { /* weniger versuchen */ }
+    }
+  } catch (e) { /* die Sicherung darf den Start nie verhindern */ }
+}
+// Für die Einstellungen: neueste zuerst. { key, d, days, quiz, cards } – key 'rescue' = Kopie eines nicht ladbaren Stands
+export function listSnapshots() {
+  const info = (key, d, raw) => {
+    try {
+      const o = JSON.parse(raw);
+      if (!looksLikeBackup(o)) return null;
+      const s = sanitize(o);
+      return hasProgress(s) ? { key, d, days: Object.keys(s.days).length, quiz: Object.keys(s.quiz).length, cards: Object.keys(s.srs).length } : null;
+    } catch (e) { return null; }
+  };
+  const out = readSnaps().reverse().map((x) => info(x.d, x.d, x.raw));
+  try { const r = localStorage.getItem(RESCUE); if (r) out.push(info('rescue', null, r)); } catch (e) { /* ignorieren */ }
+  return out.filter(Boolean);
+}
+// Sicherung zurückholen (prüft alle Felder wie beim Import einer Datei). Der jetzige Stand wird vorher
+// selbst als Sicherung von heute abgelegt, damit auch dieser Schritt rückgängig gemacht werden kann.
+export function restoreSnapshot(key) {
+  try {
+    const raw = key === 'rescue' ? localStorage.getItem(RESCUE) : (readSnaps().find((x) => x.d === key) || {}).raw;
+    const o = JSON.parse(raw);
+    if (!looksLikeBackup(o)) return false;
+    if (hasProgress(state) && key !== today()) {
+      const list = readSnaps().filter((x) => x.d !== today());
+      list.push({ d: today(), raw: JSON.stringify(state) });
+      try { localStorage.setItem(SNAP, JSON.stringify(list.slice(-SNAP_KEEP - 1))); } catch (e) { /* Speicher voll: ohne */ }
+    }
+    replace(o);
+    return true;
+  } catch (e) { return false; }
 }
 
 export function save() {

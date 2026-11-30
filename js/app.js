@@ -1998,6 +1998,9 @@ function showSheet(id) {
 // ───────────────────────── Einstellungen ─────────────────────────
 function renderSettings() {
   const s = store.get().settings;
+  // automatische Sicherungen der letzten Tage (js/store.js) + ggf. Rettungskopie
+  const snaps = store.listSnapshots();
+  const snapName = (x) => (x.key === 'rescue' ? t('set.autoRescue') : t('set.autoRow', { d: new Date(x.d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'long' }) }));
   view.innerHTML = `
     <div class="section-title">${t('set.lang')}</div>
     <div class="card small" style="margin-top:0">
@@ -2027,6 +2030,10 @@ function renderSettings() {
       <button class="btn ghost" id="exportBtn">${t('set.export')}</button>
       <label class="btn ghost">${t('set.import')}<input type="file" id="importFile" accept="application/json" hidden></label>
     </div>
+    <div class="section-title">${t('set.auto')}</div>
+    <p class="muted small" style="padding:0 4px">${t('set.autoNote')}</p>
+    ${snaps.length ? `<div class="list">${snaps.map((x) => `<div class="row"><span class="grow">${esc(snapName(x))}<div class="muted small">${t('set.autoSub', { days: x.days, quiz: x.quiz, cards: x.cards })}</div></span><button class="btn plain" data-snap="${esc(x.key)}">${t('set.autoRestore')}</button></div>`).join('')}</div>`
+      : `<div class="card small muted" style="margin-top:0">${t('set.autoNone')}</div>`}
     ${kursActive() ? `<div class="section-title">${t('kurs.eyebrow')}</div>
     <a class="card row" href="#/kurs" style="margin-top:0;text-decoration:none;color:inherit"><span class="grow"><b lang="de">${esc(kursMeta().class.name)}</b><div class="muted small">${t('kurs.settingsSub')}</div></span><span class="chev">›</span></a>` : ''}
     <div class="section-title">${t('set.notion')}</div>
@@ -2103,6 +2110,16 @@ function renderSettings() {
       renderSettings();
     } catch { toast(t('set.backupBad')); }
   });
+  // Automatische Sicherung zurückholen (mit Rückfrage)
+  $$('[data-snap]').forEach((b) => b.addEventListener('click', () => {
+    const x = snaps.find((y) => y.key === b.dataset.snap);
+    if (!x || !confirm(t('set.autoConfirm', { d: snapName(x) }))) return;
+    if (!store.restoreSnapshot(x.key)) { toast(t('set.backupBad')); return; }
+    applyStatic();
+    applyTheme();
+    toast(t('set.backupLoaded'));
+    renderSettings();
+  }));
   const nStatus = $('#nStatus');
   const runSync = async () => {
     nStatus.textContent = t('set.reading');

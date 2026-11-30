@@ -73,5 +73,71 @@ mem['fizyo.v1'] = '{"x"';
 await imp('js/store.js', '?kaputt2');
 ok(mem[store2.RESCUE] === BROKEN, 'kleinere kaputte Daten ersetzen die Rettungskopie nicht');
 
+// ───── 4. Tägliche automatische Sicherung ─────
+// eigener Speicher + stellbare Uhr; jede „App-Öffnung“ = frische Instanz von store.js
+let NOW = new Date(2026, 11, 1, 7, 0).getTime();
+const RealDate = Date;
+globalThis.Date = class extends RealDate {
+  constructor(...a) { if (a.length) super(...a); else super(NOW); }
+  static now() { return NOW; }
+};
+const DAY = 864e5;
+for (const k of Object.keys(mem)) delete mem[k];
+let n = 0;
+const open = () => imp('js/store.js', '?snap' + (++n));
+const snaps = () => JSON.parse(mem['fizyo.v1.snap'] || '[]');
+const full = (extra = {}) => JSON.stringify({ srs: Object.fromEntries([...Array(40)].map((_, i) => ['k' + i, { int: 3, due: '2026-12-01', reps: 2, lapses: 0 }])), days: { '2026-11-30': { cards: 4, quiz: 10, quizRight: 8, open: 0 } }, quiz: { q1: { r: 3, w: 1 } }, ...extra });
+
+let st = await open();
+ok(!mem['fizyo.v1.snap'], 'leerer Stand: keine Sicherung');
+ok(st.listSnapshots().length === 0, 'leerer Stand: Liste leer');
+
+const first = full();
+mem['fizyo.v1'] = first;
+st = await open();
+ok(snaps().length === 1 && snaps()[0].d === '2026-12-01' && snaps()[0].raw === first, 'erster Start des Tages: Stand wird gesichert');
+st.get().quiz.q2 = { r: 1, w: 0 }; st.save();
+st = await open();
+ok(snaps().length === 1 && !snaps()[0].raw.includes('q2'), 'zweiter Start am selben Tag: Sicherung bleibt (Stand vom Tagesanfang)');
+
+for (let k = 0; k < 4; k++) { NOW += DAY; st = await open(); st.get().quiz['t' + k] = { r: 1, w: 0 }; st.save(); }
+ok(snaps().length === 3, 'höchstens 3 Tage');
+ok(snaps().map((x) => x.d).join() === '2026-12-03,2026-12-04,2026-12-05', 'die drei neuesten Tage bleiben');
+const L = st.listSnapshots();
+ok(L.length === 3 && L[0].d === '2026-12-05' && L[0].cards === 40 && L[0].days === 1 && L[0].quiz >= 2, 'Liste: neueste zuerst, mit Zahlen');
+
+// Stand geht verloren (wie v77): die volle Sicherung darf nicht hinausgeschoben werden
+const before = mem['fizyo.v1'];
+for (let k = 0; k < 5; k++) {
+  NOW += DAY;
+  mem['fizyo.v1'] = JSON.stringify({ srs: {}, days: { ['2026-12-0' + (6 + k)]: { cards: 0, quiz: 5, quizRight: 3, open: 0 } }, quiz: { z: { r: 1, w: 0 } } });
+  st = await open();
+}
+ok(snaps().length === 3 && snaps().some((x) => JSON.parse(x.raw).srs.k0), 'nach Datenverlust bleibt eine volle Sicherung auch nach 5 Tagen');
+const big = snaps().find((x) => JSON.parse(x.raw).srs.k0);
+ok(st.restoreSnapshot(big.d) === true, 'Zurückholen klappt');
+ok(Object.keys(st.get().srs).length === 40 && JSON.parse(mem['fizyo.v1']).srs.k0, 'zurückgeholter Stand ist aktiv und gespeichert');
+ok(snaps().some((x) => x.d === '2026-12-10' && JSON.parse(x.raw).quiz.z), 'der Stand von vor dem Zurückholen liegt als Sicherung von heute da');
+ok(st.restoreSnapshot('2020-01-01') === false && st.restoreSnapshot('rescue') === false, 'unbekannte Sicherung: nichts passiert');
+ok(Object.keys(st.get().srs).length === 40, 'Stand bleibt nach fehlgeschlagenem Zurückholen');
+
+// kaputte / fremde Sicherungsdaten
+mem['fizyo.v1.snap'] = '{"kaputt"';
+st = await open();
+ok(st.listSnapshots().length === 1 && Object.keys(st.get().srs).length === 40, 'kaputte Sicherungsliste: App lädt, neue Sicherung entsteht');
+mem['fizyo.v1.snap'] = JSON.stringify([{ d: 'x', raw: '{}' }, { d: '2026-12-09', raw: '<script>' }, { d: '2026-12-08', raw: 42 }, null]);
+ok(st.listSnapshots().length === 0 && st.restoreSnapshot('2026-12-09') === false, 'ungültige Einträge werden nicht angeboten und nicht geladen');
+// Rettungskopie wird angeboten, wenn sie lesbar ist
+mem['fizyo.v1.rescue'] = full({ start: '2026-10-15' });
+ok(st.listSnapshots().some((x) => x.key === 'rescue' && x.cards === 40), 'lesbare Rettungskopie steht in der Liste');
+ok(st.restoreSnapshot('rescue') === true && st.get().start === '2026-10-15', 'Rettungskopie lässt sich zurückholen');
+// Speicher voll: Start darf nicht scheitern
+const realSet = localStorage.setItem;
+localStorage.setItem = (k, v) => { if (k === 'fizyo.v1.snap') throw new Error('QuotaExceeded'); realSet(k, v); };
+delete mem['fizyo.v1.snap']; NOW += DAY;
+st = await open();
+ok(Object.keys(st.get().srs).length === 40, 'Speicher voll: App lädt trotzdem');
+localStorage.setItem = realSet;
+
 console.log(`test_load: ${pass} bestanden, ${fail} fehlgeschlagen`);
 process.exit(fail ? 1 : 0);
