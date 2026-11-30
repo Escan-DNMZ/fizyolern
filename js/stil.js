@@ -2,8 +2,9 @@
 // „Physio-Bezug“ (Anwendung in der Physiotherapie). Fehlt der Stil, ist die Frage „Direkt“ – alte Fragen bleiben unverändert.
 // Hier nur reine Logik (ohne Speicher, ohne DOM), damit sie mit node getestet werden kann.
 // Die App erzeugt keine Fragen: Stil, Konzept und Physio-Bezug kommen aus Notion („FizyoLern Sorular“).
-import { t } from './i18n.js';
-import './strings.js';
+// WICHTIG: Diese Datei darf nichts importieren. js/store.js braucht sie beim Laden des Fortschritts; ein Import von
+// i18n.js (das store.js importiert) ergibt einen Kreis: store.js lief dann vor dieser Datei, das Prüfen des Stands
+// brach ab und die App startete leer (v77). Die Anzeige mit t() liegt deshalb in js/stilview.js.
 
 export const STIL_IND = 'Indirekt', STIL_PHY = 'Physio-Bezug';
 export const KONZEPT_DAYS = 2; // Konzept an so vielen verschiedenen Tagen gefunden = nicht mehr offen (wie bei den Fehlern)
@@ -81,14 +82,3 @@ export function konzeptStats(log, days, last7, lookup) {
     top: Object.entries(miss).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5).map(([name, n]) => ({ name, n })),
   };
 }
-
-// ───── Anzeige nach der Antwort ─────
-// „Bu soru aslında şunu soruyordu: <Konzept>“ + Physio-Bezug (falls vorhanden). Für direkte Fragen leer.
-export function revealHtml(q, esc) {
-  if (!isApplied(q)) return '';
-  const k = konzeptOf(q);
-  return `<div class="reveal">${k ? `<div class="muted small">${t('stil.reveal')}</div><div class="reveal-k" lang="de">${esc(k)}</div>` : ''}${q.physio ? `<div class="muted small" style="margin-top:8px">${t('stil.physio')}</div><div class="small" lang="de">${esc(q.physio)}</div>` : ''}</div>`;
-}
-// Erste der zwei Selbsteinschätzungen: „Kavramı buldun mu?“ (Knöpfe mit data-kz="1|0")
-export const foundHtml = () => `<h3>${t('stil.qFound')}</h3>
-  <div class="grid2"><button class="btn plain" data-kz="0">${t('stil.missed')}</button><button class="btn plain" data-kz="1">${t('stil.found')}</button></div>`;

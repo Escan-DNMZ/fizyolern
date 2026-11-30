@@ -1,6 +1,7 @@
 // Lokaler Speicher (localStorage) + Spaced-Repetition-Logik
 import { stilFields, stepKonzept } from './stil.js';
 const KEY = 'fizyo.v1';
+export const RESCUE = 'fizyo.v1.rescue'; // Kopie eines Stands, der sich nicht laden ließ (siehe load)
 
 const DEFAULT = () => ({
   srs: {},          // kartId -> { int, due, reps, lapses }
@@ -214,14 +215,19 @@ let saveError = null;
 export const onSaveError = (fn) => { saveError = fn; };
 
 function load() {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) {
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch (e) { /* privater Modus */ }
+  if (raw) {
+    try {
       const s = sanitize(JSON.parse(raw));
       if (migrate(s)) try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* beim nächsten Speichern */ }
       return s;
+    } catch (e) {
+      // Stand nicht lesbar (kaputte Daten oder ein Fehler im Code): die App startet leer und das nächste Speichern
+      // überschreibt ihn. Deshalb vorher eine Kopie aufheben (die größere bleibt), damit nichts endgültig verloren geht.
+      try { if ((localStorage.getItem(RESCUE) || '').length < raw.length) localStorage.setItem(RESCUE, raw); } catch (e2) { /* Speicher voll */ }
     }
-  } catch (e) { /* privater Modus oder kaputte Daten */ }
+  }
   const s = DEFAULT();
   migrate(s); // neuer Stand: nichts zu reparieren, nur als erledigt merken
   return s;

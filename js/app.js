@@ -1,4 +1,5 @@
-import { stilFields, isApplied, isIndirect, konzeptOpen, revealHtml, foundHtml, KONZEPT_DAYS } from './stil.js';
+import { stilFields, isApplied, isIndirect, konzeptOpen, KONZEPT_DAYS } from './stil.js';
+import { revealHtml, foundHtml } from './stilview.js';
 import * as store from './store.js';
 import { t, tx, lang, setLang, flag, locale, LANGS } from './i18n.js';
 import './strings.js';

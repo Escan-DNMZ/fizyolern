@@ -14,7 +14,7 @@ const FILES = [
   './js/i18n.js',
   './js/strings.js',
   './js/store.js',
-  './js/quizgen.js', './js/ligquiz.js', './js/theme.js', './js/stil.js',
+  './js/quizgen.js', './js/ligquiz.js', './js/theme.js', './js/stil.js', './js/stilview.js',
   './js/lessons.js',
   './js/faecher.js',
   './js/anatomy3d.js',

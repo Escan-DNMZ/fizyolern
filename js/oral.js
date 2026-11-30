@@ -1,7 +1,8 @@
 // Sözlü sınav (mündliche Prüfung nach PhysTh-APrV § 13): Der „Prüfer“ liest die Frage auf Deutsch vor,
 // die Antwort kommt per Spracherkennung oder iOS-Diktat ins Textfeld. Schlüsselbegriffe werden mit
 // containsFuzzy geprüft; fehlt etwas, fragt der Prüfer einmal nach („Nachfrage“).
-import { stilFields, isApplied, konzeptOf, appliedFirst, revealHtml, foundHtml } from './stil.js';
+import { stilFields, isApplied, konzeptOf, appliedFirst } from './stil.js';
+import { revealHtml, foundHtml } from './stilview.js';
 import * as store from './store.js';
 import { MUSCLES, JOINTS } from './data/anatomy.js';
 import { containsFuzzy } from './fuzzy.js';

@@ -37,6 +37,7 @@ globalThis.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => {
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const imp = (p) => import(pathToFileURL(path.join(root, p)));
 const S = await imp('js/stil.js');
+const V = await imp('js/stilview.js');
 const store = await imp('js/store.js');
 const N = await imp('js/notion.js');
 const { cleanPrivate } = await imp('js/private.js');
@@ -86,8 +87,8 @@ ok(S.konzeptOf({ kw: ['Muskelpumpe|Pumpe', 'Vene'] }) === 'Muskelpumpe', 'sonst 
 ok(S.konzeptOf({ opts: ['x', 'Aldosteron'], ans: 1 }) === 'Aldosteron' && S.konzeptOf({ o: ['Aldosteron', 'x'] }) === 'Aldosteron', 'Multiple Choice: richtige Antwort');
 
 // ── Anzeige: nur nach der Antwort, nur bei indirekt/Physio-Bezug ──
-ok(S.revealHtml({ q: 'direkt', kw: ['x'] }, esc) === '', 'direkte Frage: kein Kasten');
-const rev = S.revealHtml({ stil: 'Indirekt', konzept: 'Wind<kessel>', physio: 'Belastung dosieren' }, esc);
+ok(V.revealHtml({ q: 'direkt', kw: ['x'] }, esc) === '', 'direkte Frage: kein Kasten');
+const rev = V.revealHtml({ stil: 'Indirekt', konzept: 'Wind<kessel>', physio: 'Belastung dosieren' }, esc);
 ok(rev.includes('Wind&lt;kessel&gt;') && rev.includes('Belastung dosieren'), 'Kasten zeigt Konzept (escaped) und Physio-Bezug');
 // die Fragen selbst verraten das Konzept nicht: in keiner indirekten Testfrage steht der Konzeptname im Fragetext
 const all = ALL_LESSON_MCQ();

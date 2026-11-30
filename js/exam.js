@@ -1,6 +1,7 @@
 // Deneme sınavı (Probeklausur) für ein Fach: 15 Multiple-Choice + 3 offene Fragen, mit Zeitlimit.
 // Während der Prüfung kein Feedback; am Ende Ergebnis pro Thema und die falschen Antworten.
-import { stilFields, isApplied, isIndirect, konzeptOf, appliedFirst, revealHtml } from './stil.js';
+import { stilFields, isApplied, isIndirect, konzeptOf, appliedFirst } from './stil.js';
+import { revealHtml } from './stilview.js';
 import * as store from './store.js';
 import { LESSONS, FAECHER } from './lessons.js';
 import { examPool, prepare, shuffle } from './quizgen.js';
