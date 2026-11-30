@@ -45,6 +45,17 @@ for (const [lang, head, cols, day, test] of [
   ]);
 }
 
+// Wochen über den Monats-/Jahreswechsel (Fehler bis KW 49: „30.11.–04.12.2026“ wurde als 11.12. gelesen)
+for (const [head, from, to] of [
+  ['Bu hafta planı – KW 49 (30.11.–04.12.2026 · Kurs 26-10)', '2026-11-30', '2026-12-06'],
+  ['KW 53 (28.12.–01.01.2027)', '2026-12-28', '2027-01-03'],
+  ['KW 50 (07.–11.12.2026)', '2026-12-07', '2026-12-13'],
+]) {
+  const w = (await N.parsePlanPage([blk('heading_2', [rt(head)]), { id: 't', type: 'table', table: { has_column_header: true } }], F,
+    table([['Gün', 'Ders 1', 'Ders 2', 'Tekrar', 'Not'], ['Pzt', 'Anatomie', '—', '', '']]))).weeks[0];
+  eq(`Wochenbereich ${head}`, [w.from, w.to], [from, to]);
+}
+
 // Kartenvorderseite ohne Fettdruck: Antwort nie vorne
 eq('cardFront ohne Fett', cardFront([{ t: '10 Körpersysteme: Bewegungsapparat · Herz-Kreislauf', b: false }]), '10 Körpersysteme: ?');
 eq('cardFront Meta entfernt', cardFront([{ t: '(FizyoLern 17.10) ', b: false }, { t: 'Zentriol', b: true }, { t: ' → Zellteilung', b: false }]), '＿＿＿ → Zellteilung');

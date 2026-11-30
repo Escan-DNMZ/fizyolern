@@ -188,10 +188,12 @@ export async function parsePlanPage(blocks, faecher, loadChildren) {
     // „KW 43“, „Week 43“, „Woche 43“, „Hafta 43“
     if (type === 'heading_2' && /(?:KW|Week|Woche|Hafta)\s*\d+/i.test(text)) {
       const kw = +text.match(/(?:KW|Week|Woche|Hafta)\s*(\d+)/i)[1];
-      const m = text.match(/(\d{1,2})\.?\s*[–-]\s*(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+      // „19.–23.10.2026“ oder über den Monatswechsel „30.11.–04.12.2026“ / „28.12.–01.01.2027“
+      const m = text.match(/(\d{1,2})\.(?:(\d{1,2})\.?)?\s*[–—-]\s*(\d{1,2})\.(\d{1,2})\.(\d{4})/);
       week = { kw, range: (text.match(/\(([^)]*)\)/) || [, ''])[1], days: {} };
       if (m) {
-        const mon = new Date(+m[4], +m[3] - 1, +m[1]);
+        const mo = m[2] ? +m[2] : +m[4];
+        const mon = new Date(mo > +m[4] ? +m[5] - 1 : +m[5], mo - 1, +m[1]);
         const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
         week.from = fmt(mon); week.to = fmt(sun);
       }
