@@ -1,6 +1,7 @@
 // Erstellt einen Statusbericht als fertigen Prompt für Claude (zum Kopieren/Teilen).
 // Enthält nur Lernfortschritt – niemals den Notion-Token.
 import { konzeptStats, KONZEPT_DAYS } from './stil.js';
+import { frageStats } from './frage.js';
 import * as store from './store.js';
 import { LESSONS } from './lessons.js';
 import { MCQ } from './data/questions.js';
@@ -221,6 +222,18 @@ export function buildReport({ details = false } = {}) {
     // Konzeptnamen stammen aus den eigenen Notion-Fragen → nur mit „details“, sonst nur die Anzahl
     if (kz.top.length) lines.push(details ? t('rep.kzTop', { x: kz.top.map((k) => `${k.name} (${k.n}×)`).join(' · ') }) : t('rep.kzTopN', { n: kz.top.length }));
     if (kz.open) lines.push(t('rep.kzOpen', { n: kz.open, need: KONZEPT_DAYS }));
+  }
+
+  // „Soruyu çöz“: Analyse vor der Antwort, Fehlerarten, Übung „Soru dili“ (Operatoren/Signalwörter sind keine privaten Inhalte)
+  const fa = frageStats(s.frage, s.fwords, s.days, [...Array(7)].map((_, i) => daysAgo(i)));
+  if (fa.n || fa.sd7.n) {
+    lines.push('');
+    if (fa.n) lines.push(t('rep.fa', { h: fa.h, n: fa.n, p: fa.pct }) + (fa.n7 ? t('rep.fa7', { h: fa.h7, n: fa.n7 }) : t('rep.fa7none')));
+    const ty = fa.types7;
+    if (ty.a + ty.b + ty.c) lines.push(t('rep.faTypes', ty));
+    if (fa.top.length) lines.push(t('rep.faTop', { x: fa.top.map((x) => `${x.label} (${x.n}×)`).join(' · ') }));
+    if (fa.open) lines.push(t('rep.faOpen', { n: fa.open }));
+    if (fa.sd7.n) lines.push(t('rep.sd', fa.sd7));
   }
 
   lines.push('');

@@ -19,11 +19,12 @@ export function canonStil(s) {
 }
 
 const clip = (x, n) => (typeof x === 'string' ? x.slice(0, n).trim() : '');
-// Die drei Felder einer Zeile/Frage geprüft übernehmen (nur gesetzte Felder → alte Daten sehen aus wie vorher)
+// Die Felder einer Zeile/Frage geprüft übernehmen (nur gesetzte Felder → alte Daten sehen aus wie vorher).
+// qtr = „Frage TR“: türkische Übersetzung der Frage (Notion, optional) – gezeigt erst in der Analyse „Soruyu çöz“ (js/frage.js)
 export function stilFields(r) {
   if (!r || typeof r !== 'object') return {};
-  const stil = canonStil(r.stil), konzept = clip(r.konzept, 200), physio = clip(r.physio, 1000);
-  return { ...(stil ? { stil } : {}), ...(konzept ? { konzept } : {}), ...(physio ? { physio } : {}) };
+  const stil = canonStil(r.stil), konzept = clip(r.konzept, 200), physio = clip(r.physio, 1000), qtr = clip(r.qtr, 2000);
+  return { ...(stil ? { stil } : {}), ...(konzept ? { konzept } : {}), ...(physio ? { physio } : {}), ...(qtr ? { qtr } : {}) };
 }
 
 export const isIndirect = (q) => !!q && q.stil === STIL_IND;

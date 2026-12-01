@@ -131,7 +131,8 @@ function snapshot() {
   s.reverse = R.reverseCards().map((c) => c.id);
   s.backup = store.sanitize(JSON.parse(JSON.stringify(store.get())));
   // „konzept“ (Fragestil, js/stil.js) kam später dazu: leer = alter Stand, dann nicht mitvergleichen
-  if (s.backup.konzept && !Object.keys(s.backup.konzept).length) delete s.backup.konzept;
+  // „frage“/„fwords“ (Soruyu çöz, js/frage.js) ebenso
+  for (const k of ['konzept', 'frage', 'fwords']) if (s.backup[k] && !Object.keys(s.backup[k]).length) delete s.backup[k];
   return JSON.parse(JSON.stringify(s));
 }
 

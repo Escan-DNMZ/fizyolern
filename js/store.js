@@ -10,6 +10,8 @@ const DEFAULT = () => ({
   quiz: {},         // frageId -> { r, w, last }
   open: {},         // frageId -> { score, last }
   konzept: {},      // frageId -> { h, m, last, miss, ok } – „Konzept gefunden?“ bei indirekten Fragen (js/stil.js)
+  frage: {},        // frageId -> { h, m, last, miss, ok, t, ty: { a, b, c } } – „Soruyu çöz“: Analyse richtig/falsch + Fehlerart (js/frage.js)
+  fwords: {},       // 'op:<operator>' | 'sw:<signalwort>' -> { n, last } – falsch verstandene Operatoren/Signalwörter
   days: {},         // 'YYYY-MM-DD' -> { cards, quiz, quizRight, open, lesson, lesson2, muscleId, boneId }
   start: null,      // erster Nutzungstag 'YYYY-MM-DD' (für den Bericht)
   learned: {},      // strukturId -> datum
@@ -49,7 +51,8 @@ function dict(x, fn) {
   }
   return out;
 }
-const DAY_NUM = ['cards', 'quiz', 'quizRight', 'open', 'cases', 'oral', 'kzH', 'kzN'];
+// faN/faOk = Analysen „Soruyu çöz“ (gesamt/richtig), eA/eB/eC = Fehlerarten, sdN/sdOk = Übungen „Soru dili“
+const DAY_NUM = ['cards', 'quiz', 'quizRight', 'open', 'cases', 'oral', 'kzH', 'kzN', 'faN', 'faOk', 'eA', 'eB', 'eC', 'sdN', 'sdOk'];
 const DAY_RN = ['wordsMorning', 'wordsReturn', 'wordsWeek', 'lmQuiz', 'pruef'];
 const DAY_ARR = ['wrong', 'words', 'fehlerSeen']; // müssen Listen sein
 const DAY_OBJ = ['donus', 'wordRes'];          // müssen Objekte sein
@@ -106,6 +109,10 @@ export function sanitize(raw) {
     open: dict(s.open, (v) => (isObj(v) ? { score: num(v.score, 0, 1), ...(date(v.last) ? { last: v.last } : {}) } : undefined)),
     konzept: dict(s.konzept, (v) => (isObj(v) ? { h: num(v.h), m: num(v.m), ...(date(v.last) ? { last: v.last } : {}),
       ...(date(v.miss) ? { miss: v.miss, ok: [...new Set(strArr(v.ok).filter((x) => DATE.test(x)))].sort().slice(-5) } : {}) } : undefined)),
+    frage: dict(s.frage, (v) => (isObj(v) ? { h: num(v.h), m: num(v.m), ...(date(v.last) ? { last: v.last } : {}),
+      ...(date(v.miss) ? { miss: v.miss, ok: [...new Set(strArr(v.ok).filter((x) => DATE.test(x)))].sort().slice(-5) } : {}),
+      ...(['a', 'b', 'c'].includes(v.t) ? { t: v.t } : {}), ...(isObj(v.ty) ? { ty: { a: num(v.ty.a), b: num(v.ty.b), c: num(v.ty.c) } } : {}) } : undefined)),
+    fwords: dict(s.fwords, (v, k) => (isObj(v) && /^(op|sw):[a-z]{2,30}$/.test(k) ? { n: num(v.n), ...(date(v.last) ? { last: v.last } : {}) } : undefined)),
     days: dict(s.days, (v, k) => (DATE.test(k) ? cleanDay(v) : undefined)),
     start: date(s.start) || null,
     learned: dict(s.learned, (v) => date(v)),
@@ -511,6 +518,50 @@ export function recordKonzept(qid, found) {
   const d = day();
   d.kzN = (d.kzN || 0) + 1;
   if (found) d.kzH = (d.kzH || 0) + 1;
+  save();
+}
+
+// ───── „Soruyu çöz“ (js/frage.js) ─────
+// Analyse vor der Antwort: ok = richtig. Falsch → Frage kommt in die Liste „Yanlış anladığın sorular“, bis die Analyse an
+// zwei verschiedenen Tagen richtig war (gleiche Regel wie bei Fehlern/Konzept). guess = Analyse der App unsicher:
+// dann zählt es nicht als Missverständnis. words = falsch verstandene Operatoren/Signalwörter ('op:…' / 'sw:…').
+export function recordAnalyse(qid, ok, { guess = false, words = [] } = {}) {
+  const prev = state.frage[qid] || {};
+  const k = guess && !ok ? { ...prev, h: prev.h || 0, m: prev.m || 0, last: today() } : stepKonzept(prev, !!ok, today());
+  state.frage[qid] = { ...k, ...(prev.t ? { t: prev.t } : {}), ...(prev.ty ? { ty: prev.ty } : {}) };
+  const d = day();
+  d.faN = (d.faN || 0) + 1;
+  if (ok) d.faOk = (d.faOk || 0) + 1;
+  if (!ok && !guess) countWords(words);
+  save();
+}
+function countWords(words) {
+  for (const w of words) {
+    if (!/^(op|sw):[a-z]{2,30}$/.test(w)) continue;
+    const e = state.fwords[w] || { n: 0 };
+    state.fwords[w] = { n: (e.n || 0) + 1, last: today() };
+  }
+}
+// Fehlerart nach der Antwort: a = Frage falsch verstanden, b = Teil/Begriff ausgelassen, c = Inhalt nicht gewusst
+export function recordFehlerTyp(qid, typ) {
+  if (!['a', 'b', 'c'].includes(typ)) return;
+  const e = state.frage[qid] || { h: 0, m: 0 };
+  const ty = { a: 0, b: 0, c: 0, ...(e.ty || {}) };
+  ty[typ]++;
+  // „a“ von Hand gewählt, obwohl die Analyse stimmte → trotzdem in die Liste (vorn)
+  const miss = typ === 'a' && e.miss !== today() ? { miss: today(), ok: [] } : {};
+  state.frage[qid] = { ...e, ...miss, t: typ, ty, last: today() };
+  const d = day();
+  const key = 'e' + typ.toUpperCase();
+  d[key] = (d[key] || 0) + 1;
+  save();
+}
+// Übung „Soru dili“ (im Test): eigene Zähler, nicht in der Fehlerliste der Testfragen
+export function recordDrill(ok, words = []) {
+  const d = day();
+  d.sdN = (d.sdN || 0) + 1;
+  if (ok) d.sdOk = (d.sdOk || 0) + 1;
+  else countWords(words);
   save();
 }
 
