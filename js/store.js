@@ -144,6 +144,7 @@ export function sanitize(raw) {
       classEnd: typeof set.classEnd === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(set.classEnd) ? set.classEnd : d.settings.classEnd,
       donusAfter: int(set.donusAfter, 0, 240, d.settings.donusAfter),
       ...(typeof set.oralText === 'boolean' ? { oralText: set.oralText } : {}),
+      ...(set.odev === true ? { odev: true } : {}), // Hausaufgaben (📌 Ödev) anzeigen – fehlt = ausgeblendet
       ...(set.theme === 'light' || set.theme === 'dark' ? { theme: set.theme } : {}), // fehlt = wie das Gerät
     },
   };
@@ -300,6 +301,8 @@ export function save() {
 }
 
 export function get() { return state; }
+// Hausaufgaben (📌 Ödev-Karten und Ödev-Termine) nur, wenn in den Einstellungen eingeschaltet
+export const odevOn = () => !!(state.settings && state.settings.odev);
 
 export function replace(newState) {
   state = sanitize(newState);

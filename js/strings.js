@@ -488,6 +488,8 @@ addStrings({
   'set.privateNote': ['Haftalık program, hata listen ve Notion linklerin herkese açık uygulamada yok. <b>fizyolern-ozel.json</b> dosyasını buradan yükle; sadece bu telefonda saklanır.',
     'Your weekly schedule, mistake list and Notion links are not in the public app. Load the <b>fizyolern-ozel.json</b> file here; it is stored only on this phone.'],
   'set.loaded': ['✅ Yüklü: KW {kw} · {n} hata kartı', '✅ Loaded: KW {kw} · {n} mistake cards'],
+  'set.odevShow': ['📌 Ödev kartlarını göster', '📌 Show homework cards'],
+  'set.odevShowNote': ['Kapalıyken ödev kartları ve ödev tarihleri hiçbir yerde görünmez. Notion\'daki verin silinmez.', 'When off, homework cards and homework dates are hidden everywhere. Your Notion data is not deleted.'],
   'set.odevN': [' · {n} ödev kartı', ' · {n} homework cards'],
   'set.notLoaded': ['⚠️ Henüz yüklenmedi', '⚠️ Not loaded yet'],
   'set.loadPrivate': ['Özel verileri yükle', 'Load private data'],

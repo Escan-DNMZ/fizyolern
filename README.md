@@ -193,7 +193,10 @@ The German state exam has a written, an oral and a practical part, and each must
 ### 8. Homework and memorisation
 <img src="docs/screenshots/homework-card.png" width="230" align="right" alt="Homework flash card">
 
-Much of the first year is homework like *"learn the pelvic landmarks and the hip muscles by next week"*. FizyoLern keeps it separate from mistakes:
+Much of the first year is homework like *"learn the pelvic landmarks and the hip muscles by next week"*. FizyoLern keeps it separate from mistakes.
+
+**Off by default.** Turn it on in ⚙️ Settings → **📌 Show homework cards**. While it is off, homework cards and homework dates are hidden everywhere (Today, decks, way home, report); your Notion data stays as it is. With it on:
+
 
 1. I write the list once in Notion and put the answers in **bold**.
 2. Each line becomes a fill-in-the-gap card in the **📌 homework deck** (picture).
@@ -395,7 +398,7 @@ The app finds the pages by title. Titles work in **English, German or Turkish**.
 - `Morning test: Anatomie` in the review column sets the morning test (also *Morgentest:* / *Sabah testi:*). Common spellings are understood: *PT-Befund* = PT Befund, *ANA 1* / *All ANA* / *Allg. Anatomie* = Anatomie, *OC* = O/C.
 - **Class times (optional):** write them in the header, e.g. `Class 2 (11:30–15:00)` (also *Ders 2 (…)* / *Stunde 2 …*). The way-home mode opens when the day's last class ends. A time in the day's own cell wins, e.g. `13:30 free` / `13:30 boş` / `bis 13:30`. Days with `—` in both class columns have no way-home mode. Without times, the app uses *Settings → Way home → Class end* (default 15:00); you can also add minutes after class there.
 - **Mistakes:** under a subject heading (`### Anatomie`), a line starting with `✗`, then one bullet per mistake starting with `✗` or `½`. The **bold** part is the answer: `✗ Fossa = **Grube**`. At most 20 mistake cards come per day.
-- **Homework:** the same, but the `✗` line contains *Homework*, *Hausaufgabe*, *Ezber* or *Ödev*. These cards go to the 📌 homework deck and have no daily limit.
+- **Homework:** the same, but the `✗` line contains *Homework*, *Hausaufgabe*, *Ezber* or *Ödev*. These cards go to the 📌 homework deck and have no daily limit. They never count as mistakes; they only show when Settings → *Show homework cards* is on.
 - Subject names the app knows: Anatomie, Physiologie, PT Grundlagen, PT Befund, O/C, Trainingslehre, KMT, Hygiene, PPS.
 
 ---

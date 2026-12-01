@@ -5,6 +5,7 @@
 //  • Gespeichert wird nur auf dem Gerät (localStorage „fizyo.kurs“), getrennt von fizyo.v1 und fizyo.private.
 //  • Laden über das Netz nur von https-Adressen bzw. derselben Herkunft; die CSP in index.html entscheidet zusätzlich.
 import { stilFields } from './stil.js';
+import { odevOn } from './store.js';
 import { cleanPrivate, setKursLayer, KURS_KEY } from './private.js';
 import { refreshLessons, FAECHER } from './lessons.js';
 import { t, locale } from './i18n.js';
@@ -199,7 +200,7 @@ function summaryHtml(meta, layer) {
 }
 
 export function renderKurs(view, args = [], params = new URLSearchParams(), { toast = () => {} } = {}) {
-  if (args[0] === 'odev') return renderOdevAdd(view, { toast });
+  if (args[0] === 'odev' && odevOn()) return renderOdevAdd(view, { toast });
   const $ = (s) => view.querySelector(s);
   let pending = null; // geladenes, noch nicht installiertes Paket
 
@@ -208,12 +209,12 @@ export function renderKurs(view, args = [], params = new URLSearchParams(), { to
     view.innerHTML = `
       ${m ? `<div class="card">${summaryHtml(m, rec.layer)}
         <div class="grid2" style="margin-top:10px">
-          <a class="btn" href="#/kurs/odev">${t('kurs.odevAdd')}</a>
+          ${odevOn() ? `<a class="btn" href="#/kurs/odev">${t('kurs.odevAdd')}</a>` : ''}
           ${m.update || rec.src ? `<button class="btn ghost" id="kUpdate">${t('kurs.updateNow')}</button>` : `<label class="btn ghost">${t('kurs.fromFile')}<input type="file" id="kFile" accept="application/json,.json" hidden></label>`}
         </div>
         <div id="kStatus" class="muted small" style="margin-top:8px"></div>
       </div>
-      ${odevCards().length ? `<div class="section-title">${t('kurs.odevMine')}</div>
+      ${odevOn() && odevCards().length ? `<div class="section-title">${t('kurs.odevMine')}</div>
       <div class="list">${odevCards().map((f) => `<div class="row"><span class="grow"><b lang="de">${esc(f.q)}</b><div class="muted small">📌 ${esc(f.odev)} · <span lang="de">${esc(f.fach)}</span></div></span><button class="btn plain" data-del="${esc(f.id)}" aria-label="${t('kurs.odevDel')}">✕</button></div>`).join('')}</div>` : ''}
       <div class="section-title">${t('kurs.remove')}</div>
       <p class="muted small" style="padding:0 4px">${t('kurs.removeNote')}</p>

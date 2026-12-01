@@ -118,7 +118,7 @@ function deckCards(deck) {
   if (deck === 'fehler' || deck.startsWith('fehler:') || deck === 'odev') {
     const only = deck.startsWith('fehler:') ? deck.slice(7).split(',').filter(Boolean) : null;
     // Hausaufgaben („Ezber kartları“ in Notion) sind eigene Karten, keine Fehler
-    const notion = (deck === 'odev' ? odevList() : fehlerList()).filter((f) => !only || only.includes(f.fach)).map((f) => ({
+    const notion = (deck === 'odev' ? myOdev() : fehlerList()).filter((f) => !only || only.includes(f.fach)).map((f) => ({
       id: f.id, tag: f.odev ? '📌 ' + f.odev : '✗ ' + f.fach, front: f.seg ? cardFront(f.seg) : cleanText(f.q),
       // Aus Notion: Lückentext-Segmente (fett = Antwort); aus Datei: Frage/Antwort/Türkçe
       back: f.seg
@@ -179,7 +179,7 @@ function deckCards(deck) {
 
 const DECKS = () => [
   ...(pruefState() && deckCards('sinav').length ? [{ id: 'sinav', name: t('deck.sinav', { f: pruefState().exam.fach }), sub: t('deck.sinavSub') }] : []),
-  ...(odevList().length ? [{ id: 'odev', name: t('deck.odev'), sub: t('deck.odevSub', { list: [...new Set(odevList().map((f) => f.odev))].join(', ') }) }] : []),
+  ...(myOdev().length ? [{ id: 'odev', name: t('deck.odev'), sub: t('deck.odevSub', { list: [...new Set(myOdev().map((f) => f.odev))].join(', ') }) }] : []),
   ...(fehlerList().length || revWrong().length ? [{ id: 'fehler', name: t('deck.fehler'), sub: t(fehlerList().length ? 'deck.fehlerSub' : 'deck.fehlerSubRev') }] : []),
   ...FAECHER.map((f) => ({ id: 'ders:' + f, name: t('deck.ders', { f }), sub: t('deck.dersSub') })),
   { id: 'vocab', name: t('deck.allWords'), sub: t('n.words', { n: allVocab().length }) },
@@ -288,7 +288,7 @@ function renderToday() {
     ...(ps && !ps.examDay ? [ps.review
       ? { core: true, done: (s.mocks || []).some((m) => m.date === store.today() && m.lessons), label: t('task.pruefReview', { f: esc(ps.exam.fach) }), href: '#/sinav' }
       : { core: true, done: !!d.pruef, label: `${t('task.pruef', { t: esc(ps.today.map((x) => x.name).join(' + ')) })}${d.pruef ? ` <span class="muted">${d.pruef.r}/${d.pruef.n}</span>` : ''}`, href: `#/test?kat=${encodeURIComponent(ps.todayKat)}&n=${TOPIC_QUIZ}` }] : []),
-    ...(deckCards('odev').length ? [{ core: true, done: !odevOpen, label: `${t('task.odev', { list: esc([...new Set(odevList().map((f) => f.odev))].join(', ')) })} <span class="muted">(${t('n.cards', { n: odevOpen })})</span>`, href: '#/oturum/odev' }] : []),
+    ...(deckCards('odev').length ? [{ core: true, done: !odevOpen, label: `${t('task.odev', { list: esc([...new Set(myOdev().map((f) => f.odev))].join(', ')) })} <span class="muted">(${t('n.cards', { n: odevOpen })})</span>`, href: '#/oturum/odev' }] : []),
     // Knochenpunkte gehören zur Hausaufgabe (PT Befund) – am 3D-Modell zeigen
     ...(deckCards('odev').length ? [{ done: !!d.lmQuiz, label: `${t('task.lmQuiz')} ${d.lmQuiz ? `<span class="muted">${d.lmQuiz.r}/${d.lmQuiz.n}</span>` : `<span class="muted">${t('task.lmQuizSub')}</span>`}`, href: '#/3d?quiz=pelvis' }] : []),
     // erledigte Aufgabe bleibt (abgehakt) stehen, statt zu verschwinden
@@ -472,7 +472,7 @@ const morningKat = () => (morningFaecher().length ? 'Ders: ' + morningFaecher().
 // Countdown „📝 PT Befund sınavına 5 gün“ + Hausaufgaben der nächsten 7 Tage
 function examCard() {
   const ex = upcoming('Sınav', 30).slice(0, 3);
-  const hw = upcoming('Ödev', 7).slice(0, 3);
+  const hw = store.odevOn() ? upcoming('Ödev', 7).slice(0, 3) : [];
   if (!ex.length && !hw.length) return '';
   const when = (e) => (e.days === 0 ? t('when.today') : e.days === 1 ? t('when.tomorrow') : t('when.days', { n: e.days }));
   const soon = ex.some((e) => e.days <= 7);
@@ -888,7 +888,7 @@ function donusInfo() {
     // Test „Hatalar: bugün“ fragt höchstens 30 Fragen
     { key: 'hatalar', icon: '❌', title: t('don.hatalar'), sub: wrong ? `${t('don.hatalarSub', { n: wrong })}${wrong > 30 ? t('don.max30') : ''}` : t('don.noWrong'), min: Math.ceil(Math.min(wrong, 30) * 1.5), href: '#/test?kat=' + encodeURIComponent('Hatalar: bugün'), empty: !wrong },
     { key: 'fehler', icon: '✗', title: t('don.fehler'), sub: fs.length ? `${t('n.cards', { n: fehlerCards })} · ${fs.join(' + ')}` : t('don.noClass'), min: fehlerCards, href: '#/oturum/' + encodeURIComponent('fehler:' + fs.join(',')), empty: !fehlerCards },
-    ...(odevOpen ? [{ key: 'odev', icon: '📌', title: t('don.odev'), sub: `${t('n.cards', { n: odevOpen })} · ${[...new Set(odevList().map((f) => f.odev))].join(', ')}`, min: Math.ceil(Math.min(odevOpen, 20) * 0.75), href: '#/oturum/odev' }] : []),
+    ...(odevOpen ? [{ key: 'odev', icon: '📌', title: t('don.odev'), sub: `${t('n.cards', { n: odevOpen })} · ${[...new Set(myOdev().map((f) => f.odev))].join(', ')}`, min: Math.ceil(Math.min(odevOpen, 20) * 0.75), href: '#/oturum/odev' }] : []),
     { key: 'kelime', icon: '🔤', title: t('don.words'), sub: t('don.wordsSub', { n: WORDS_PER_DAY }), min: 8, href: '#/kelime/donus', done: !!d.wordsReturn },
     { key: 'notlar', icon: '📖', title: t('don.notes'), sub: lessons.length ? t('don.notesSub', { n: lessons.length, k: kern, q: Math.max(5, Math.min(neu, DONUS_MAX)) }) + (neu ? t('don.newQs', { n: neu }) : '') : t('don.noNotes'), min: lessons.length ? Math.ceil(kern * 0.75) + 6 : 0, href: '#/oku', empty: !lessons.length },
   ];
@@ -937,6 +937,9 @@ function renderReading() {
   $('#readDone').addEventListener('click', () => { markRead(); location.hash = '#/test?kat=' + encodeURIComponent('Lektion: ' + lessons.map((l) => l.id).join(',')) + '&donus=1'; });
   $('#readSkip').addEventListener('click', () => { markRead(); location.hash = '#/donus'; });
 }
+
+// Hausaufgaben aus Notion/Kurspaket – ausgeblendet, solange „Ödev“ in den Einstellungen aus ist (Standard)
+const myOdev = () => (store.odevOn() ? odevList() : []);
 
 // ───────────────────────── Quiz ─────────────────────────
 // Laufender Test liegt auch im Speicher (store.quizRun): 3D-Ansicht, Tab-Wechsel oder Neuladen setzen ihn nicht zurück
@@ -2048,12 +2051,13 @@ function renderSettings() {
     </div>
     <div class="section-title">${t('set.private')}</div>
     <p class="muted small" style="padding:0 4px">${t('set.privateNote')}</p>
-    <div class="card small" style="margin-top:0">${ownPrivate() ? `${t('set.loaded', { kw: esc(week()?.kw ?? '–'), n: fehlerList().length })}${odevList().length ? t('set.odevN', { n: odevList().length }) : ''}` : t('set.notLoaded')}</div>
+    <div class="card small" style="margin-top:0">${ownPrivate() ? `${t('set.loaded', { kw: esc(week()?.kw ?? '–'), n: fehlerList().length })}${myOdev().length ? t('set.odevN', { n: myOdev().length }) : ''}` : t('set.notLoaded')}</div>
     <div class="grid2">
       <label class="btn ghost">${t('set.loadPrivate')}<input type="file" id="privFile" accept="application/json,.json" hidden></label>
       <button class="btn plain" id="privClear" ${ownPrivate() ? '' : 'disabled'}>${t('set.remove')}</button>
     </div>
     <div class="section-title">${t('set.other')}</div>
+    <div class="list"><label><span class="grow">${t('set.odevShow')}<div class="muted small">${t('set.odevShowNote')}</div></span><input type="checkbox" id="odevShow" ${s.odev ? 'checked' : ''}></label></div>
     <button class="btn danger block" id="resetBtn">${t('set.reset')}</button>
     <button class="btn plain block" id="wipeBtn" style="margin-top:8px">${t('set.wipe')}</button>
     <p class="muted small" style="padding:0 4px">${t('set.wipeNote')}</p>
@@ -2120,6 +2124,11 @@ function renderSettings() {
     toast(t('set.backupLoaded'));
     renderSettings();
   }));
+  $('#odevShow').addEventListener('change', (e) => {
+    if (e.target.checked) s.odev = true; else delete s.odev;
+    store.save();
+    toast(t('savedPlain'));
+  });
   const nStatus = $('#nStatus');
   const runSync = async () => {
     nStatus.textContent = t('set.reading');

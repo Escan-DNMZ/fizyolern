@@ -186,7 +186,7 @@ These were my mistakes in today's <Fach> test: <paste or photo>. Add them to the
 Use ½ instead of ✗ for half-right answers. Put the bold part only on the answer.
 ```
 
-**Homework to memorise:**
+**Homework to memorise** (the app shows these cards only when Settings → *Show homework cards* is on):
 ```text
 My homework: <e.g. learn the pelvic landmarks and hip muscles>. Add it to the
 "Weekly Plan" page under "### <Fach>" as:

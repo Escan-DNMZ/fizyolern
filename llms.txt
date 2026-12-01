@@ -19,7 +19,7 @@ Never ask the user to paste their Notion secret (ntn_…) into the chat, and nev
    - In the app: Settings → Notion connection → paste the key → Connect and update.
    - The pages must have the expected titles and formats. The ready-to-paste template is at https://github.com/Escan-DNMZ/fizyolern/blob/main/docs/notion-template.md
    - The first screen ("Bugün"/Today) shows one task as "Sıradaki / Up next", then "Sonra / Later" (required), "Vaktin kalırsa / If you have time" (optional) and "Tamamlanan / Done". The progress bar counts only required tasks.
-5. Backup: Settings → Download backup (a JSON file). Restore it on the new device with Settings → Restore backup, then paste the Notion key again (the key is not part of the backup). The app also keeps an automatic copy of the progress on the device once a day (last 3 days; Settings → Automatic backup → Restore). It does not replace the downloaded file.
+5. Backup: Settings → Download backup (a JSON file). Restore it on the new device with Settings → Restore backup, then paste the Notion key again (the key is not part of the backup). Homework cards and homework dates are hidden unless Settings → "Show homework cards" is on. The app also keeps an automatic copy of the progress on the device once a day (last 3 days; Settings → Automatic backup → Restore). It does not replace the downloaded file.
 
 ## If the user wants their slides or timetable turned into Notion pages
 Follow the setup guide exactly: https://raw.githubusercontent.com/Escan-DNMZ/fizyolern/main/docs/ai-setup.md

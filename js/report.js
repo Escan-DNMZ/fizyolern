@@ -114,7 +114,7 @@ export function buildReport({ details = false } = {}) {
   const fehler = fehlerList();
   const fehlerOpen = fehler.filter((f) => !s.srs[f.id] || s.srs[f.id].due <= today);
   const fehlerHard = fehler.filter((f) => s.srs[f.id] && s.srs[f.id].lapses >= 2);
-  const odev = odevList();
+  const odev = store.odevOn() ? odevList() : []; // Hausaufgaben nur, wenn eingeschaltet
 
   // Karten heute: neue (heute zum ersten Mal gesehen) und echte Wiederholungen getrennt
   const newToday = Object.values(s.srs).filter((c) => c.first === today);
@@ -145,7 +145,7 @@ export function buildReport({ details = false } = {}) {
   }
   // Prüfungen & Hausaufgaben (Notion „Sınav & Ödev Takibi“) + letzte Probeklausuren
   const exams = upcoming('Sınav', 60);
-  const hw = upcoming('Ödev', 14);
+  const hw = store.odevOn() ? upcoming('Ödev', 14) : [];
   const when = (e) => `${trDate(e.date).slice(0, 6)}, ${e.days === 0 ? t('rep.today0') : e.days === 1 ? t('rep.tomorrow') : t('rep.inDays', { n: e.days })}`;
   if (exams.length) lines.push(t('rep.exams', { x: exams.map((e) => `${e.fach || t('exam.default')}${details && e.topic ? ' (' + e.topic + ')' : ''} – ${when(e)}`).join(' · ') }));
   if (hw.length) lines.push(t('rep.hw', { x: hw.map((e) => `${e.fach ? e.fach + ': ' : ''}${(details && e.topic) || t('hw.default')} – ${when(e)}`).join(' · ') }));
