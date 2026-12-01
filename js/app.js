@@ -291,8 +291,9 @@ function renderToday() {
       ? { core: true, done: (s.mocks || []).some((m) => m.date === store.today() && m.lessons), label: t('task.pruefReview', { f: esc(ps.exam.fach) }), href: '#/sinav' }
       : { core: true, done: !!d.pruef, label: `${t('task.pruef', { t: esc(ps.today.map((x) => x.name).join(' + ')) })}${d.pruef ? ` <span class="muted">${d.pruef.r}/${d.pruef.n}</span>` : ''}`, href: `#/test?kat=${encodeURIComponent(ps.todayKat)}&n=${TOPIC_QUIZ}` }] : []),
     ...(deckCards('odev').length ? [{ core: true, done: !odevOpen, label: `${t('task.odev', { list: esc([...new Set(myOdev().map((f) => f.odev))].join(', ')) })} <span class="muted">(${t('n.cards', { n: odevOpen })})</span>`, href: '#/oturum/odev' }] : []),
-    // Knochenpunkte gehören zur Hausaufgabe (PT Befund) – am 3D-Modell zeigen
-    ...(deckCards('odev').length ? [{ done: !!d.lmQuiz, label: `${t('task.lmQuiz')} ${d.lmQuiz ? `<span class="muted">${d.lmQuiz.r}/${d.lmQuiz.n}</span>` : `<span class="muted">${t('task.lmQuizSub')}</span>`}`, href: '#/3d?quiz=pelvis' }] : []),
+    // „Noktayı bul“ (Knochenpunkte, Ursprung/Ansatz am 3D-Modell): immer als freiwillige Aufgabe –
+    // hing früher an den Ödev-Karten und verschwand mit ihnen (v80)
+    ...([{ done: !!d.lmQuiz, label: `${t('task.lmQuiz')} ${d.lmQuiz ? `<span class="muted">${d.lmQuiz.r}/${d.lmQuiz.n}</span>` : `<span class="muted">${t('task.lmQuizSub')}</span>`}`, href: '#/3d?quiz=pelvis' }]),
     // erledigte Aufgabe bleibt (abgehakt) stehen, statt zu verschwinden
     ...(fehlerOpen || (d.fehlerSeen || []).length ? [{ core: true, done: !fehlerOpen, label: `${t('task.fehler')} <span class="muted">(${t('n.cards', { n: fehlerOpen })})</span>`, href: '#/oturum/fehler' }] : []),
     // Morgentest: Fächer aus dem Wochenplan + Fächer mit Prüfung in ≤ 7 Tagen (📝)

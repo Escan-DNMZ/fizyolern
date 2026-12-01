@@ -52,6 +52,9 @@ const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8');
 const direct = app.split('\n').filter((l) => l.includes('odevList()') && !l.includes('const myOdev'));
 ok(direct.length === 0, 'app.js: kein direkter odevList()-Aufruf');
 ok(/store\.odevOn\(\) \? upcoming\('Ödev'/.test(app), 'app.js: Ödev-Termine auf der Startseite hängen am Schalter');
+// „Noktayı bul“ auf der Startseite hängt nicht mehr an den Ödev-Karten (war mit v80 mit verschwunden)
+const lmLine = app.split('\n').find((l) => l.includes("t('task.lmQuiz')")) || '';
+ok(lmLine && !/odev/i.test(lmLine), 'app.js: Aufgabe „Noktayı bul“ unabhängig von Ödev');
 const kurs = fs.readFileSync(path.join(root, 'js/kurs.js'), 'utf8');
 ok(/args\[0\] === 'odev' && odevOn\(\)/.test(kurs), 'kurs.js: „Ödev ekle“ nur mit Schalter');
 
