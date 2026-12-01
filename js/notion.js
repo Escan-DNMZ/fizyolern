@@ -384,7 +384,8 @@ export async function rowsFromPages(pages) {
       // Komma oder Zeilenumbruch trennt Begriffe, „|“ trennt gleichwertige Alternativen
       kw: get('Schlüsselbegriffe').split(/[,;\n]/).map((k) => k.trim()).filter(Boolean),
       // Fragestil (leer = Direkt), gefragtes Konzept und Physio-Bezug – siehe js/stil.js
-      ...stilFields({ stil: get('Stil') || get('Style') || get('Tarz'), konzept: get('Konzept') || get('Concept') || get('Kavram'), physio: get('Physio-Bezug') || get('Physio link') }),
+      ...stilFields({ stil: get('Stil') || get('Style') || get('Tarz'), konzept: get('Konzept') || get('Concept') || get('Kavram'), physio: get('Physio-Bezug') || get('Physio link'),
+        qtr: get('Frage TR') || get('Soru TR') || get('Question TR') }), // Übersetzung der Frage (optional)
       // Erstellzeit der Zeile: neue Themen bekommen im Test Vorrang (quizgen.js)
       ...(p.created_time ? { created: p.created_time } : {}),
     });

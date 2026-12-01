@@ -3,6 +3,8 @@
 // containsFuzzy geprüft; fehlt etwas, fragt der Prüfer einmal nach („Nachfrage“).
 import { stilFields, isApplied, konzeptOf, appliedFirst } from './stil.js';
 import { revealHtml, foundHtml } from './stilview.js';
+import { analyse } from './frage.js';
+import { formHtml, mountForm, analysisHtml } from './frageview.js';
 import * as store from './store.js';
 import { MUSCLES, JOINTS } from './data/anatomy.js';
 import { containsFuzzy } from './fuzzy.js';
@@ -78,6 +80,7 @@ function openItem(q) {
   return {
     id: q.id, kind: 'open', topic: q.cat, q: q.q, a: q.a, record: true,
     ...(isApplied(q) ? { ...stilFields(q), konzept: konzeptOf(q) } : {}),
+    ...(q.qtr ? { qtr: q.qtr } : {}),
     parts: q.kw.map((k) => ({ label: k.split('|')[0], alts: k.split('|') })),
     followAny: 'Was fällt Ihnen dazu noch ein? Können Sie das etwas genauer ausführen?',
   };
@@ -171,6 +174,10 @@ function renderQuestion() {
   const follow = sess.phase === 'follow';
   const prompt = follow ? sess.followQ : q.q;
   const mic = canListen();
+  // „Soruyu çöz“ auch mündlich: Frage hören/lesen → was wird verlangt? → erst dann antworten (nur offene Fragen)
+  const fa = q.kind === 'open' && !follow ? analyse(q.q) : null;
+  const faSt = fa ? (sess.fa || {})[sess.i] : null;
+  const needFa = !!fa && !faSt;
   view.innerHTML = `
     <div class="row mock-head"><span class="badge" lang="de">${esc(sess.mode.name)}</span><span class="muted small" style="margin-left:6px">${t('q.n', { i: sess.i + 1, n: sess.qs.length })}</span><span class="spacer"></span><span class="mock-timer" id="oralTimer">⏱️ ${mmss(leftMs())}</span></div>
     <div class="progress"><div style="width:${(sess.i / sess.qs.length) * 100}%"></div></div>
@@ -184,17 +191,29 @@ function renderQuestion() {
       </div>
     </div>
     ${follow ? `<div class="muted small" style="margin:4px 2px">${t('oral.first')} <span lang="de">${esc(sess.first)}</span></div>` : ''}
+    ${needFa ? formHtml() : `${faSt ? analysisHtml(q, fa, faSt.mine, faSt.check) : ''}
     <textarea id="oralText" lang="de" placeholder="${mic ? t('oral.phMic') : t('oral.phNoMic')}">${esc(sess.text)}</textarea>
     <div class="grid2" style="margin-top:10px">
       ${mic ? `<button class="btn ghost" id="oralMic">${t('oral.speak')}</button>` : '<span></span>'}
       <button class="btn" id="oralDone">${t('oral.done')}</button>
     </div>
-    <button class="btn plain block" id="oralSkip" style="margin-top:12px">${t('oral.skip')}</button>`;
-  const ta = $('#oralText');
-  ta.addEventListener('input', () => { sess.text = ta.value; });
+    <button class="btn plain block" id="oralSkip" style="margin-top:12px">${t('oral.skip')}</button>`}`;
   const say = () => speak(prompt);
   if ($('#oralRepeat')) $('#oralRepeat').addEventListener('click', say);
   if ($('#oralReveal')) $('#oralReveal').addEventListener('click', () => { $('#oralQ').hidden = false; $('#oralHidden').remove(); $('#oralReveal').remove(); });
+  if (needFa) {
+    mountForm(view, fa, (mine, chk) => {
+      sess.fa = { ...(sess.fa || {}), [sess.i]: { mine, check: chk } };
+      store.recordAnalyse(q.id, chk.ok, { guess: fa.guess, words: chk.ok ? [] : [...chk.wrongOps.map((k) => 'op:' + k), ...fa.signals.map((k) => 'sw:' + k)] });
+      if (!chk.ok && !fa.guess) store.recordFehlerTyp(q.id, 'a');
+      renderQuestion();
+    });
+    startTick();
+    if (sess.said !== sess.i + sess.phase) { sess.said = sess.i + sess.phase; say(); }
+    return;
+  }
+  const ta = $('#oralText');
+  ta.addEventListener('input', () => { sess.text = ta.value; });
   const micBtn = $('#oralMic');
   if (micBtn) micBtn.addEventListener('click', () => {
     if (rec) { rec.stop(); return; }

@@ -97,7 +97,7 @@ Never deliver a lesson note without its question rows. Base the rows on the
 note's content, including any mini test at the end of the note.
 
 Columns in this order (CSV header exactly):
-Frage,Typ,Fach,Lektion,Antwort,Ablenker 1,Ablenker 2,Ablenker 3,Erklärung TR,Schlüsselbegriffe,Gizle,Stil,Konzept,Physio-Bezug
+Frage,Typ,Fach,Lektion,Antwort,Ablenker 1,Ablenker 2,Ablenker 3,Erklärung TR,Schlüsselbegriffe,Gizle,Stil,Konzept,Physio-Bezug,Frage TR
 
 One row per item. Typ is one of: Kern, MCQ, Offen, Wort.
 - Fach = subject name (see above). Lektion = the lesson title, the same for all rows of this lesson.
@@ -119,6 +119,12 @@ One row per item. Typ is one of: Kern, MCQ, Offen, Wort.
   "auf|richten"); Antwort = translation in my helper language;
   Erklärung TR = a short German example sentence.
 - Gizle = empty.
+- Open questions in exam style (the app trains reading the question before answering and parses the text):
+  every part starts with an operator (Nenne, Beschreibe, Erkläre, Erläutere, Vergleiche … hinsichtlich …,
+  Ordne … zu, Definiere, Begründe, Skizziere); end the question with the points, e.g. "(6 Punkte)" or
+  "(2 + 2 Punkte)"; the model answer has about one numbered statement per point; required terms go in
+  one sentence "Verwende dabei die Fachbegriffe A, B und C." and must all appear in the model answer.
+  Frage TR (optional) = translation of the question into my helper language.
 - Question style (columns Stil, Konzept, Physio-Bezug). Teachers often ask indirectly: they describe a
   situation, a patient or an observation and never name the term. So for EVERY topic of the lesson write
   at least one indirect question and at least one Physio-Bezug question (MCQ or Offen):

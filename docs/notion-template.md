@@ -115,6 +115,7 @@ New questions without an app update. **This database is the only way new lessons
 | `Stil` | Select (optional) | `Direkt` · `Indirekt` · `Physio-Bezug`. Empty = `Direkt`, so old rows keep working |
 | `Konzept` | Text (optional) | the concept the question is really asking about, e.g. `Windkesseleffekt`. Shown only after the answer |
 | `Physio-Bezug` | Text (optional) | one sentence "In der Physiotherapie bedeutet das …", shown after the answer |
+| `Frage TR` | Text (optional) | translation of the question into the helper language. Shown only after your own analysis of the question (see below); without it everything works the same |
 
 **Question style.** Many teachers ask indirectly: they describe a situation or a patient and never name the term. Mark such rows with `Stil` = `Indirekt` and write the term into `Konzept` (and into `Schlüsselbegriffe` for open questions), **not** into `Frage`. `Physio-Bezug` marks questions about the use in physiotherapy practice. What the app does with it:
 
@@ -124,6 +125,15 @@ New questions without an app update. **This database is the only way new lessons
 - The daily report has a line with your concept hit rate (overall and last 7 days).
 
 Rule for whoever writes the rows (you or an AI): for every topic at least one indirect and one Physio-Bezug question.
+
+**Work out the question first (Soruyu çöz).** For every open question the answer field stays locked until you have said how many parts the question has, which operator each part uses (Nenne, Beschreibe, Erkläre, Erläutere, Vergleiche, Ordne zu, Definiere, Begründe, Skizziere, Beurteile) and how many statements you should write. The app reads this from the question text itself, so write open questions the way the exam does:
+
+- start every part with an operator: *Nenne …, beschreibe … und erkläre …*;
+- add the points at the end: `(6 Punkte)` or `(2 + 2 Punkte)` – one point ≈ one statement;
+- put required terms in one sentence: *Verwende dabei die Fachbegriffe A, B und C.*;
+- for comparisons name the criteria: *Vergleiche X und Y hinsichtlich A, B und C.*
+
+Questions without an operator ("Warum …?") or without points still work; the app then marks its analysis as an estimate. After the analysis you get one answer field per part, the required terms are ticked off while you type, and before the model answer the app warns about unused terms, empty parts and too few statements. You then mark what went wrong: (a) misread the question, (b) skipped a part or term, (c) did not know the content. Misread questions get their own list at the top until you analyse them correctly on two different days. A separate drill (*Soru dili*) asks only about the wording of a question; 2–3 of these come with the morning test.
 
 ---
 

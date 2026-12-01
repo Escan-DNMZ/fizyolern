@@ -424,3 +424,13 @@ details.ck-sec[open] > summary::before { transform: rotate(90deg); }
   width: 100%; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); color: var(--text);
   font: inherit; font-size: 16px; padding: 10px 12px;
 }
+
+/* „Soruyu çöz“ (js/frageview.js): Operator hervorheben, Signalwort unterstreichen, Ergebnis der eigenen Analyse */
+.fa-op { color: var(--accent); }
+.fa-sw { text-decoration: underline dotted var(--accent); text-underline-offset: 3px; }
+.fa-res { border-radius: 10px; padding: 8px 10px; }
+.fa-res.good { background: var(--good-soft); color: var(--good); }
+.fa-res.bad { background: var(--bad-soft); color: var(--bad); }
+.good-text { color: var(--good); margin: 2px 0; }
+.bad-text { color: var(--bad); margin: 2px 0; }
+#faWrite textarea { min-height: 70px; }

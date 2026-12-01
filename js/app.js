@@ -1,5 +1,7 @@
 import { stilFields, isApplied, isIndirect, konzeptOpen, KONZEPT_DAYS } from './stil.js';
 import { revealHtml, foundHtml } from './stilview.js';
+import { analyse, suggestType } from './frage.js';
+import { formHtml, mountForm, analysisHtml, scaffoldHtml, mountScaffold, answerCheck, checkHtml, typeHtml, mountType, drillQuiz, drillWords, isDrill } from './frageview.js';
 import * as store from './store.js';
 import { t, tx, lang, setLang, flag, locale, LANGS } from './i18n.js';
 import './strings.js';
@@ -941,6 +943,13 @@ function renderReading() {
 // Hausaufgaben aus Notion/Kurspaket – ausgeblendet, solange „Ödev“ in den Einstellungen aus ist (Standard)
 const myOdev = () => (store.odevOn() ? odevList() : []);
 
+// Übung „Soru dili“ aus den offenen Fragen (bevorzugt der Fächer des Tages); nur der Fragetext wird abgefragt
+function soruDili(n, faecher = []) {
+  const all = allOpen();
+  const own = all.filter((q) => faecher.includes(q.cat));
+  return drillQuiz(own.length >= 3 ? own : all, n, store.get().fwords).map(prepare);
+}
+
 // ───────────────────────── Quiz ─────────────────────────
 // Laufender Test liegt auch im Speicher (store.quizRun): 3D-Ansicht, Tab-Wechsel oder Neuladen setzen ihn nicht zurück
 function saveQuiz() {
@@ -989,7 +998,10 @@ function renderQuizStart(_, params = new URLSearchParams()) {
     const donus = params.get('donus') === '1' || kat.startsWith('Dönüş: ');
     const nP = parseInt(params.get('n'), 10); // z. B. Thementest im Sınav-Tab (#/test?kat=…&n=15)
     const n = donus ? 5 : kat.startsWith('Hatalar: ') ? 30 : nP >= 5 && nP <= 40 ? nP : store.get().settings.quizGoal;
-    const qs = buildQuiz(kat, n, store.get().customVocab, { morning: !donus && kat === morningKat(), donus });
+    const morning = !donus && kat === morningKat();
+    const qs = kat === 'Soru dili' ? soruDili(n) : buildQuiz(kat, n, store.get().customVocab, { morning, donus });
+    // Morgentest: 2–3 Übungen „Soru dili“ zusätzlich (ersetzen keine Fragen – neue Themen und Fehlerplätze bleiben)
+    if (morning && qs.length) qs.push(...soruDili(n >= 10 ? 3 : 2, todayFaecher()));
     if (!qs.length) toast(t('quiz.none'));
     else { startQuiz({ qs, i: 0, right: 0, wrong: [], finished: false, cat: kat, donus, want: n }); return renderQuizQuestion(); }
   }
@@ -1040,8 +1052,11 @@ function renderQuizQuestion() {
       if (!ok) quiz.wrong.push(q); else quiz.right++;
       if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(ok ? 15 : [30, 40, 30]);
       saveQuiz();
-      store.recordQuiz(q.id, ok);
-      if (isIndirect(q)) store.recordKonzept(q.id, ok); // indirekte Frage: richtig = Konzept gefunden
+      if (isDrill(q)) store.recordDrill(ok, ok ? [] : drillWords(q.id)); // „Soru dili“: eigene Zähler, keine Fehlerkarte
+      else {
+        store.recordQuiz(q.id, ok);
+        if (isIndirect(q)) store.recordKonzept(q.id, ok); // indirekte Frage: richtig = Konzept gefunden
+      }
     }
     $('#after').innerHTML = `<div class="explain">${ok ? t('quiz.right') : t('quiz.wrong')}${esc(tx(q, 'x'))}</div>${revealHtml(q, esc)}${btn3d(`${q.q} ${q.opts[q.ans]} ${q.x}`, { style: 'margin:0 0 10px' })}<button class="btn block" id="next">${quiz.i + 1 < quiz.qs.length ? t('quiz.next') : t('quiz.result')}</button>`;
     $('#next').addEventListener('click', () => { quiz.i++; saveQuiz(); renderQuizQuestion(); });
@@ -1090,7 +1105,8 @@ function renderQuizEnd() {
 }
 
 // ───────────────────────── Offene Fragen ─────────────────────────
-const drafts = {};
+const drafts = {}; // Antwortentwürfe je Frage: [Text je Teil] (js/frageview.js)
+const faSeen = {}; // eigene Analyse „Soruyu çöz“ dieses Besuchs: { mine, check } – nicht erneut abfragen
 
 function renderOpenList() {
   const st = store.get().open;
@@ -1099,21 +1115,29 @@ function renderOpenList() {
   // Fragen, bei denen das Konzept nicht gefunden wurde (bis es an zwei verschiedenen Tagen gefunden ist) – ohne das Konzept zu verraten
   const kz = store.get().konzept;
   const missed = all.filter((q) => konzeptOpen(kz[q.id]));
+  // Frage falsch verstanden (Fehlerart a): ganz oben, bis die Analyse an zwei verschiedenen Tagen stimmt
+  const fr = store.get().frage;
+  const misread = all.filter((q) => konzeptOpen(fr[q.id]));
+  const misreadHtml = misread.length ? `
+    <div class="section-title">${t('fa.missH', { n: misread.length })}</div>
+    <p class="muted small" style="padding:0 4px;margin:0 0 6px">${t('fa.missSub')}</p>
+    <div class="list">${misread.map((q) => `<a href="#/soru/${encodeURIComponent(q.id)}"><span class="grow small" lang="de">${esc(q.q)}</span><span class="badge bad">❓ ${(fr[q.id].ok || []).length}/${KONZEPT_DAYS}</span></a>`).join('')}</div>` : '';
   const missHtml = missed.length ? `
     <div class="section-title">${t('stil.missH', { n: missed.length })}</div>
     <p class="muted small" style="padding:0 4px;margin:0 0 6px">${t('stil.missSub')}</p>
     <div class="list">${missed.map((q) => `<a href="#/soru/${encodeURIComponent(q.id)}"><span class="grow small" lang="de">${esc(q.q)}</span><span class="badge warn">🎯 ${(kz[q.id].ok || []).length}/${KONZEPT_DAYS}</span></a>`).join('')}</div>` : '';
   view.innerHTML = `
     <a class="card row" href="#/sozlu" style="text-decoration:none;color:inherit;border:2px solid var(--accent)"><span class="grow"><div class="eyebrow">${t('sat.oral')}</div><h2>${t('oral.cardH')}</h2><div class="muted small">${t('oral.cardSub')}</div></span><span class="chev">›</span></a>
+    <a class="card row" href="#/test?kat=${encodeURIComponent('Soru dili')}&n=10" style="text-decoration:none;color:inherit"><span class="grow"><b>${t('fa.drillH')}</b><div class="muted small">${t('fa.drillSub')}</div></span><span class="chev">›</span></a>
     <p class="muted small" style="padding:0 4px">${t('open.intro')}</p>
-    ${missHtml}
+    ${misreadHtml}${missHtml}
     ${cats.map((c) => `
       <div class="section-title" lang="de">${esc(c)}</div>
       <div class="list">
         ${all.filter((q) => q.cat === c).map((q) => {
           const r = st[q.id];
           const badge = !r ? `<span class="badge">${t('badge.new')}</span>` : r.score >= 0.75 ? `<span class="badge good">${t('badge.good')}</span>` : r.score >= 0.4 ? `<span class="badge warn">${t('badge.partial')}</span>` : `<span class="badge bad">${t('badge.again')}</span>`;
-          return `<a href="#/soru/${encodeURIComponent(q.id)}"><span class="grow small">${esc(q.q)}</span>${konzeptOpen(kz[q.id]) ? '<span class="badge warn">🎯</span>' : ''}${badge}</a>`;
+          return `<a href="#/soru/${encodeURIComponent(q.id)}"><span class="grow small">${esc(q.q)}</span>${konzeptOpen(fr[q.id]) ? '<span class="badge bad">❓</span>' : ''}${konzeptOpen(kz[q.id]) ? '<span class="badge warn">🎯</span>' : ''}${badge}</a>`;
         }).join('')}
       </div>`).join('')}
   `;
@@ -1124,23 +1148,46 @@ function renderOpenQuestion([id]) {
   const q = all.find((x) => x.id === id);
   if (!q) { view.innerHTML = `<p class="empty">${t('open.notFound')}</p><a class="btn block" href="#/sorular">${t('route.sorular')}</a>`; return; }
   const applied = isApplied(q);
+  const a = analyse(q.q);
   view.innerHTML = `
     <div class="card">
       <span class="badge">${esc(q.cat)}</span>
       <div class="question" style="margin-top:8px" lang="de">${esc(q.q)} ${say(q.q)}</div>
-      <textarea id="answer" placeholder="${t('open.placeholder')}">${esc(drafts[q.id] || '')}</textarea>
-      <button class="btn block" id="check" style="margin-top:10px">${t('check')}</button>
     </div>
+    <div id="faA"></div>
+    <div id="faB"></div>
     <div id="result"></div>
   `;
-  const ta = $('#answer');
-  ta.addEventListener('input', () => { drafts[q.id] = ta.value; });
-  $('#check').addEventListener('click', () => {
-    if (!ta.value.trim()) { toast(t('open.writeFirst')); ta.focus(); return; }
-    const ans = norm(ta.value);
-    const hits = q.kw.map((k) => ({ k, hit: k.split('|').some((alt) => containsFuzzy(ta.value, alt)) }));
+  // 1. „Soruyu çöz“: erst die eigene Analyse, das Antwortfeld bleibt bis dahin gesperrt (einmal je Besuch der Frage)
+  const showAnswer = (st) => {
+    $('#faA').innerHTML = analysisHtml(q, a, st.mine, st.check);
+    const draft = drafts[q.id] || [];
+    $('#faB').innerHTML = `${scaffoldHtml(a, draft)}<button class="btn block" id="check" style="margin-top:10px">${t('check')}</button>`;
+    const texts = mountScaffold($('#faB'), a, (x) => { drafts[q.id] = x; });
+    $('#check').addEventListener('click', () => check(st, texts()));
+  };
+  if (faSeen[q.id]) showAnswer(faSeen[q.id]);
+  else {
+    $('#faA').innerHTML = formHtml();
+    mountForm($('#faA'), a, (mine, chk) => {
+      faSeen[q.id] = { mine, check: chk };
+      // falsch verstanden: die verwechselten Operatoren und die Signalwörter der Frage zählen
+      const words = chk.ok ? [] : [...chk.wrongOps.map((k) => 'op:' + k), ...a.signals.map((k) => 'sw:' + k)];
+      store.recordAnalyse(q.id, chk.ok, { guess: a.guess, words });
+      showAnswer(faSeen[q.id]);
+      $('#faA').scrollIntoView({ behavior: 'smooth' });
+    });
+  }
+  // 2. Prüfen: Pflichtbegriffe, leere Teile, Anzahl der Aussagen – dann wie bisher Schlüsselbegriffe und Musterlösung
+  const check = (st, parts) => {
+    const text = parts.join('\n');
+    if (!text.trim()) { toast(t('open.writeFirst')); return; }
+    const res = answerCheck(a, parts);
+    const hits = q.kw.map((k) => ({ k, hit: k.split('|').some((alt) => containsFuzzy(text, alt)) }));
     const score = hits.filter((h) => h.hit).length / hits.length;
+    const sug = suggestType({ check: st.check, ans: res, rating: null, guess: a.guess });
     $('#result').innerHTML = `
+      ${checkHtml(a, res)}
       <div class="card">
         <h3 style="margin-top:0">${t('open.kw', { h: hits.filter((h) => h.hit).length, n: hits.length })}</h3>
         ${hits.map((h) => `<span class="kw ${h.hit ? 'hit' : 'miss'}">${h.hit ? '✓' : '✗'} ${esc(h.k.split('|')[0])}</span>`).join('')}
@@ -1148,6 +1195,7 @@ function renderOpenQuestion([id]) {
         <h3>${t('open.model')}</h3>
         <p class="small" lang="de">${esc(q.a)}</p>${q.x ? `<div class="tr-box small" style="margin:0 0 10px">${esc(q.x)}</div>` : ''}${btn3d(`${q.q} ${q.a}`, { style: 'margin-bottom:10px' })}
         ${applied ? foundHtml() : ''}
+        ${typeHtml(sug)}
         <h3>${t(applied ? 'stil.qExplain' : 'open.rate')}</h3>
         <div class="grid2" style="grid-template-columns:1fr 1fr 1fr">
           <button class="btn danger" data-s="0">${t('open.no')}</button>
@@ -1155,6 +1203,7 @@ function renderOpenQuestion([id]) {
           <button class="btn" data-s="1">${t('open.yes')}</button>
         </div>
       </div>`;
+    const typ = mountType($('#result'), sug);
     // indirekt / Physio-Bezug: erst „Kavramı buldun mu?“, dann „Açıklayabildin mi?“ – getrennt gespeichert
     let found = null;
     $$('[data-kz]').forEach((b) => b.addEventListener('click', () => {
@@ -1164,14 +1213,18 @@ function renderOpenQuestion([id]) {
     $$('[data-s]').forEach((b) => b.addEventListener('click', () => {
       if (applied && found === null) { toast(t('stil.pickFirst')); return; }
       if (applied) store.recordKonzept(q.id, found);
+      // Fehlerart: gewählt bzw. vorgeschlagen; ohne Wahl und nicht ganz gekonnt → (c) Inhalt nicht gewusst
+      const ty = typ() || (+b.dataset.s < 1 ? 'c' : '');
+      if (ty) store.recordFehlerTyp(q.id, ty);
       // Mittelwert aus Schlüsselbegriffen und Selbsteinschätzung
       store.recordOpen(q.id, (score + +b.dataset.s) / 2);
       delete drafts[q.id];
+      delete faSeen[q.id];
       toast(t('saved'));
       location.hash = '#/sorular';
     }));
     $('#result').scrollIntoView({ behavior: 'smooth' });
-  });
+  };
 }
 
 // ───────────────────────── Karteikarten ─────────────────────────
