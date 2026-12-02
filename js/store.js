@@ -151,6 +151,10 @@ export function sanitize(raw) {
       classEnd: typeof set.classEnd === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(set.classEnd) ? set.classEnd : d.settings.classEnd,
       donusAfter: int(set.donusAfter, 0, 240, d.settings.donusAfter),
       ...(typeof set.oralText === 'boolean' ? { oralText: set.oralText } : {}),
+      // Sözlü sınav je Prüfungsteil: Dauer in Sekunden und gewählte Lektionen
+      ...(isObj(set.oral) ? { oral: dict(set.oral, (v, k) => (/^[a-z]{1,30}$/.test(k) && isObj(v)
+        ? { ...(Number.isInteger(v.sec) && v.sec >= 60 && v.sec <= 3600 ? { sec: v.sec } : {}), les: strArr(v.les).slice(0, 50).map((x) => x.slice(0, 200)) }
+        : undefined)) } : {}),
       ...(set.odev === true ? { odev: true } : {}), // Hausaufgaben (📌 Ödev) anzeigen – fehlt = ausgeblendet
       ...(set.theme === 'light' || set.theme === 'dark' ? { theme: set.theme } : {}), // fehlt = wie das Gerät
     },

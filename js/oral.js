@@ -9,6 +9,8 @@ import * as store from './store.js';
 import { MUSCLES, JOINTS } from './data/anatomy.js';
 import { containsFuzzy } from './fuzzy.js';
 import { shuffle } from './quizgen.js';
+import { LESSONS } from './lessons.js';
+import { durations, questionCount, minLabel, byLessons, lessonGroups } from './oralcfg.js';
 import { speak, stopSpeaking, canSpeak, canListen, listen, sayBtn, whenVoices } from './speech.js';
 import { t, tx, flag } from './i18n.js';
 import './strings.js';
@@ -93,17 +95,53 @@ function byNeed(list) {
   // mündlich fragt die Lehrkraft indirekt: indirekte und Physio-Bezug-Fragen zuerst
   return appliedFirst(shuffle(list).sort((a, b) => lvl(a) - lvl(b)));
 }
+// Eigene Einstellung je Prüfungsteil: Dauer (sec) und Lektionen (les, leer = alle)
+const modeOf = (id) => ORAL_MODES.find((x) => x.id === id);
+function cfgOf(id) {
+  const c = (store.get().settings.oral || {})[id] || {};
+  const m = modeOf(id);
+  return { sec: durations(m.min).includes(c.sec) ? c.sec : m.min * 60, les: Array.isArray(c.les) ? c.les : [] };
+}
+function setCfg(id, patch) {
+  const s = store.get().settings;
+  s.oral = { ...(s.oral || {}), [id]: { ...cfgOf(id), ...patch } };
+  store.save();
+}
+const catsOf = (mode) => (mode === 'physiologie' ? ['Physiologie'] : ['Klinik', 'Neuro', 'O/C']);
+const lessonTitle = (id) => (id ? (LESSONS.find((l) => l.id === id) || {}).title || id : t('oral.lesOther'));
+
 function poolFor(mode) {
   const open = ctx.allOpen();
+  const c = cfgOf(mode);
+  const n = questionCount(c.sec, modeOf(mode).min, ORAL_N);
   if (mode === 'anatomie') {
     const o = byNeed(open.filter((q) => q.cat === 'Anatomie' || q.cat === 'Gelenke')).map(openItem);
     const ms = shuffle(MUSCLES).map(muscleItem);
     const js = shuffle(JOINTS).map(jointItem);
-    return { pick: () => [ms[0], js[0], o[0], ms[1], o[1] || js[1]].filter(Boolean), size: o.length + ms.length + js.length };
+    return { pick: () => [ms[0], js[0], o[0], ms[1], o[1] || js[1]].filter(Boolean).slice(0, n), size: o.length + ms.length + js.length };
   }
-  const cats = mode === 'physiologie' ? ['Physiologie'] : ['Klinik', 'Neuro', 'O/C'];
-  const o = byNeed(open.filter((q) => cats.includes(q.cat)));
-  return { pick: () => o.slice(0, ORAL_N).map(openItem), size: o.length };
+  const o = byNeed(byLessons(open.filter((q) => catsOf(mode).includes(q.cat)), c.les));
+  return { pick: () => o.slice(0, n).map(openItem), size: o.length };
+}
+
+// Einstellungsfeld unter einem Prüfungsteil: Dauer-Chips, bei Physiologie/Krankheitslehre auch Lektionen
+function cfgHtml(m) {
+  const { esc } = ctx;
+  const c = cfgOf(m.id);
+  const durs = durations(m.min).map((s) => `<button class="chip ${s === c.sec ? 'on' : ''}" data-osec="${m.id}:${s}">⏱️ ${t('oral.min', { n: minLabel(s) })}</button>`).join('');
+  let les = '';
+  if (m.id !== 'anatomie') {
+    const groups = lessonGroups(ctx.allOpen().filter((q) => catsOf(m.id).includes(q.cat)), lessonTitle);
+    const on = new Set(c.les);
+    les = `<div class="muted small" style="margin:10px 0 4px">${t('oral.lesH')}</div>
+      <div class="chips">
+        <button class="chip ${on.size ? '' : 'on'}" data-oall="${m.id}">${t('oral.lesAll')}</button>
+        ${groups.map((g) => `<button class="chip ${on.has(g.id) ? 'on' : ''}" data-oles="${m.id}" data-id="${esc(g.id)}" lang="de">${esc(g.title)} <span class="muted">${g.n}</span></button>`).join('')}
+      </div>`;
+  }
+  const custom = c.sec !== m.min * 60 || c.les.length;
+  return `<details class="oral-cfg" ${custom ? 'open' : ''} style="margin:-2px 0 8px"><summary class="muted small" style="padding:6px 4px">${t('oral.cfgH')}</summary>
+    <div class="chips">${durs}</div>${les}</details>`;
 }
 
 const mmss = (ms) => { const t = Math.ceil(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
@@ -145,13 +183,25 @@ export function renderOral(args = []) {
     <div class="list">
       ${ORAL_MODES.map((m) => {
         const n = poolFor(m.id).size;
-        return `<button data-mode="${m.id}" class="row" style="width:100%;text-align:left" ${n ? '' : 'disabled'}><span class="grow"><b lang="de">${esc(m.name)}</b> <span class="badge">⏱️ ${t('oral.min', { n: m.min })}</span><div class="muted small">${esc(t(m.sub))} · ${t('n.questions', { n })}</div></span><span class="chev">›</span></button>`;
+        const c = cfgOf(m.id);
+        const k = questionCount(c.sec, m.min, ORAL_N);
+        const sub = c.les.length ? c.les.map(lessonTitle).join(' · ') : t(m.sub);
+        return `<button data-mode="${m.id}" class="row" style="width:100%;text-align:left" ${n ? '' : 'disabled'}><span class="grow"><b lang="de">${esc(m.name)}</b> <span class="badge">⏱️ ${t('oral.min', { n: minLabel(c.sec) })} · ${t('oral.nQ', { n: k })}</span><div class="muted small">${esc(sub)} · ${t('n.questions', { n })}</div></span><span class="chev">›</span></button>
+          ${cfgHtml(m)}`;
       }).join('')}
     </div>
     ${voice ? `<label class="row small" style="margin:12px 4px;gap:8px"><input type="checkbox" id="oralShowText" ${showText() ? 'checked' : ''}> ${t('oral.showText')}</label>` : ''}`;
   const cb = document.getElementById('oralShowText');
   if (cb) cb.addEventListener('change', () => { store.get().settings.oralText = cb.checked; store.save(); });
   $$('[data-mode]').forEach((b) => b.addEventListener('click', () => start(b.dataset.mode)));
+  $$('[data-osec]').forEach((b) => b.addEventListener('click', () => { const [id, s] = b.dataset.osec.split(':'); setCfg(id, { sec: Number(s) }); renderOral(); }));
+  $$('[data-oall]').forEach((b) => b.addEventListener('click', () => { setCfg(b.dataset.oall, { les: [] }); renderOral(); }));
+  $$('[data-oles]').forEach((b) => b.addEventListener('click', () => {
+    const id = b.dataset.oles, les = new Set(cfgOf(id).les);
+    if (les.has(b.dataset.id)) les.delete(b.dataset.id); else les.add(b.dataset.id);
+    setCfg(id, { les: [...les] });
+    renderOral();
+  }));
   if (!voice) whenVoices(() => { if (location.hash === '#/sozlu') renderOral(); });
 }
 
@@ -159,7 +209,7 @@ function start(mode) {
   const m = ORAL_MODES.find((x) => x.id === mode);
   const qs = poolFor(mode).pick();
   if (!qs.length) return ctx.toast(t('oral.noQ'));
-  sess = { mode: m, qs, i: 0, start: Date.now(), end: Date.now() + m.min * 60000, res: [], phase: 'ask', text: '', first: '', done: false, said: '0ask' };
+  sess = { mode: m, qs, i: 0, start: Date.now(), end: Date.now() + cfgOf(mode).sec * 1000, res: [], phase: 'ask', text: '', first: '', done: false, said: '0ask' };
   // Noch im Klick vorlesen: iOS erlaubt Sprachausgabe nur nach einer Nutzeraktion
   speak(qs[0].q);
   if (location.hash === '#/sozlu/run') renderQuestion();
