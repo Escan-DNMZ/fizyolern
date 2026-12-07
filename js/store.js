@@ -53,7 +53,7 @@ function dict(x, fn) {
 }
 // faN/faOk = Analysen „Soruyu çöz“ (gesamt/richtig), eA/eB/eC = Fehlerarten, sdN/sdOk = Übungen „Soru dili“
 const DAY_NUM = ['cards', 'quiz', 'quizRight', 'open', 'cases', 'oral', 'kzH', 'kzN', 'faN', 'faOk', 'eA', 'eB', 'eC', 'sdN', 'sdOk'];
-const DAY_RN = ['wordsMorning', 'wordsReturn', 'wordsWeek', 'lmQuiz', 'pruef'];
+const DAY_RN = ['wordsMorning', 'wordsReturn', 'wordsWeek', 'lmQuiz', 'mq', 'pruef']; // mq = „Kas turu“
 const DAY_ARR = ['wrong', 'words', 'fehlerSeen']; // müssen Listen sein
 const DAY_OBJ = ['donus', 'wordRes'];          // müssen Objekte sein
 function cleanDay(v) {

@@ -19,6 +19,8 @@ import { axesOf } from './data/axes.js';
 import { LIGAMENTS, ligamentsFor, ligamentQuestion } from './data/ligaments.js';
 import { LIG3D } from './data/lig3d.js';
 import { partLatin } from './data/boneparts.js';
+import { mqSets, mqSetOf, mqQuestions, mqBuild, mqProgress, mqNextSet, mqName } from './muskelquiz.js';
+import { KLINIK, klinikOf } from './data/klinik.js';
 import { LQ_SETS, lqLigs, lqAnswer, lqBuild, lqJudge, lqTapped, lqNamed, lqSetOf } from './ligquiz.js';
 import { todaysWords, weekWords, markKnown, recordWord, questionFor, checkTyped, typeLabel, WORDS_PER_DAY } from './words.js';
 import * as M3 from './data/muscle3d.js';
@@ -294,6 +296,8 @@ function renderToday() {
     // „Noktayı bul“ (Knochenpunkte, Ursprung/Ansatz am 3D-Modell): immer als freiwillige Aufgabe –
     // hing früher an den Ödev-Karten und verschwand mit ihnen (v80)
     ...([{ done: !!d.lmQuiz, label: `${t('task.lmQuiz')} ${d.lmQuiz ? `<span class="muted">${d.lmQuiz.r}/${d.lmQuiz.n}</span>` : `<span class="muted">${t('task.lmQuizSub')}</span>`}`, href: '#/3d?quiz=pelvis' }]),
+    // „Kas turu“: Muskelgruppe, die noch nicht sitzt (Ursprung/Ansatz antippen, Fakten, Klinik)
+    ...(() => { const ms = mqToday(); return ms ? [{ done: !!d.mq, label: `${t('task.mq', { name: esc(ms.de) })} ${d.mq ? `<span class="muted">${d.mq.r}/${d.mq.n}</span>` : `<span class="muted">${t('task.mqSub')}</span>`}`, href: `#/3d?quiz=m-${ms.key}` }] : []; })(),
     // erledigte Aufgabe bleibt (abgehakt) stehen, statt zu verschwinden
     ...(fehlerOpen || (d.fehlerSeen || []).length ? [{ core: true, done: !fehlerOpen, label: `${t('task.fehler')} <span class="muted">(${t('n.cards', { n: fehlerOpen })})</span>`, href: '#/oturum/fehler' }] : []),
     // Morgentest: Fächer aus dem Wochenplan + Fächer mit Prüfung in ≤ 7 Tagen (📝)
@@ -579,6 +583,7 @@ function renderLesson([id]) {
       <div class="muted small">${flagFor(s)} ${esc(tx(s))}</div>
       ${facts}
       ${s.k || s.klinik ? `<div class="klinik small">🩺 <b>Klinik:</b> ${esc(s.k || s.klinik)}</div>` : ''}
+      ${s.kind === 'muscle' ? muscleKlinikHtml(s) : ''}
       <a class="btn ghost block" style="margin-top:14px" href="#/3d?id=${s.id}">${t('btn.show3dModel')}</a>
       ${s.kind === 'bone' && Object.hasOwn(PQ_OF_BONE, s.id) && LANDMARKS.some((l) => l.bone === s.id) ? `<a class="btn ghost block" style="margin-top:10px" href="#/3d?quiz=${PQ_OF_BONE[s.id]}">${t('pq.boneBtn', { n: LANDMARKS.filter((l) => l.bone === s.id).length })}</a>` : ''}
     </div>
@@ -1430,7 +1435,7 @@ async function render3D(_, params) {
   }
   if (current !== '3d') return;
   viewer.start();
-  // #/3d?quiz=pelvis – „Noktayı bul“ · #/3d?quiz=lig-knie – „Bağı bul“
+  // #/3d?quiz=m-hueft-aussen – „Kas turu“ · #/3d?quiz=pelvis – „Noktayı bul“ · #/3d?quiz=lig-knie – „Bağı bul“
   if (params.get('quiz')) {
     $('#hint3d').textContent = t('h3d.preparing');
     await viewer.ready;
@@ -1640,7 +1645,7 @@ const pqSetChips = (cur) => `<div class="chips" style="margin-top:8px">${Object.
 // Toleranz in Metern; lange oder flächige Strukturen großzügiger (sy < 1: in der Höhe großzügiger).
 // Tuberculum adductorium und Epicondylus medialis liegen nur ~1,6 cm auseinander → enger.
 // area = Fläche/Loch/Linie: feste Toleranz, nicht durch Nachbarpunkte verkleinert
-const PQ_TOL = { crista_iliaca: { tol: 0.035, area: true }, linea_aspera: { tol: 0.02, sy: 0.2, area: true },
+const PQ_TOL = { crista_iliaca: { tol: 0.035, area: true }, facies_glutea: { tol: 0.035, area: true }, facies_dorsalis_sacri: { tol: 0.03, area: true }, facies_pelvica_sacri: { tol: 0.03, area: true }, linea_aspera: { tol: 0.02, sy: 0.2, area: true },
   // die Lippen der Linea aspera liegen ~1 cm auseinander: eng in der Breite, großzügig in der Höhe
   labium_mediale_lineae_asperae: { tol: 0.008, sy: 0.3, area: true }, labium_laterale_lineae_asperae: { tol: 0.008, sy: 0.3, area: true }, foramen_obturatum: { tol: 0.025, area: true, hole: true }, acetabulum: { tol: 0.025, area: true, hole: true },
   linea_intertrochanterica: { tol: 0.025 }, tuberositas_glutea: { tol: 0.02, sy: 0.5 },
@@ -1691,6 +1696,61 @@ function startPointQuiz(set = 'pelvis', only = null) {
   renderPointQuizSheet();
 }
 
+// ───── „Kas turu“: Muskelgruppe im selben Spiel – Antippen + Auswahlfragen (Logik in muskelquiz.js) ─────
+const MQ_F = { o: '🟢 Ursprung', i: '🔵 Ansatz', inn: '⚡ Innervation', f: '💪 Funktion' };
+const MQ_K = { sport: '🏃 Sport', path: '🩺 Pathologie', sym: '🗣️ Symptom' };
+const mqAllSets = () => mqSets(MUSCLES);
+const mqLms = (set) => LANDMARKS.filter((l) => set.bones.includes(l.bone));
+const mqAll = (set) => mqQuestions(set, { muscles: MUSCLES, lms: mqLms(set), klinik: KLINIK });
+function mqToday() {
+  const quiz = store.get().quiz;
+  return mqNextSet(mqAllSets(), (s) => mqProgress(mqAll(s), quiz), Math.floor(Date.now() / 864e5));
+}
+const mqSetChips = (cur) => `<div class="chips" style="margin-top:8px">${mqAllSets().filter((s) => s.key !== cur).map((s) => `<button class="chip" data-mqset="${s.key}" lang="de">${esc(s.de)}</button>`).join('')}</div>`;
+function startMuscleQuiz(key, only = null) {
+  if (focusState) exitFocus();
+  const sets = mqAllSets();
+  const set = sets.find((s) => s.key === key) || sets[0];
+  const info = viewer.enterPointQuiz(set.bones);
+  if (!info) { toast(t('pq.notReady')); return; }
+  const lms = mqLms(set), nn = {};
+  for (const l of lms) nn[l.id] = Math.min(Infinity, ...lms.filter((o) => o !== l).map((o) => Math.hypot(o.pos[0] - l.pos[0], o.pos[1] - l.pos[1], o.pos[2] - l.pos[2])));
+  pq = { set: 'pelvis', mq: set, qs: mqBuild(mqAll(set), set, MUSCLES, { only, pick: (arr, n) => wpick(arr, n, (q) => weight(q.id)) }), k: 0, results: [], answer: null, lms, nn };
+  focusState = { id: null, s: null, info };
+  document.body.classList.add('focus3d', 'pq3d');
+  $('#hint3d').hidden = true;
+  renderPointQuizSheet();
+}
+function answerMc(q, idx) {
+  const ok = idx === q.ans;
+  store.recordQuiz(q.id, ok);
+  pq.results.push({ q, ok });
+  pq.answer = { ok, mc: true, pick: idx };
+  renderPointQuizSheet();
+}
+function mqPrompt(q) {
+  const a = pq.answer;
+  const head = q.f === 'k'
+    ? `<div class="small muted" style="margin-top:2px" lang="de">${MQ_K[q.it.typ]}</div><div lang="de" style="margin:4px 0 0;font-weight:600">${esc(q.it.de)}</div><div class="small" style="margin-top:4px">${t('mq.which')}</div>`
+    : `<div class="small muted" style="margin-top:2px" lang="de">${MQ_F[q.f]}</div><h2 style="margin:2px 0 0;font-size:18px" lang="la">${esc(mqName(q.m))}</h2>`;
+  return `${head}<div class="mq-opts">${q.opts.map((o, k) => `<button class="mq-opt ${a ? (k === q.ans ? 'ok' : k === a.pick ? 'bad' : '') : ''}" data-mqopt="${k}" ${a ? 'disabled' : ''} lang="de">${esc(o)}</button>`).join('')}</div>`;
+}
+function mqFeedback(q, a) {
+  const help = q.f === 'k' ? `${q.it.x ? `<b lang="de">= ${esc(q.it.x)}</b> · ` : ''}${flagFor(q.it)} ${esc(tx(q.it))}` : `<span lang="la">${esc(mqName(q.m))}</span> · ${flagFor(q.m)} ${esc(tx(q.m))}`;
+  return `<div class="pq-fb ${a.ok ? 'ok' : 'bad'}">${a.ok ? t('pq.ok') : `${t('pq.wrongX')}${t('mq.right')}: <b lang="de">${esc(q.opts[q.ans])}</b>`}</div><div class="muted small" style="margin-top:4px">${help}</div>`;
+}
+const mqWrongLine = (q) => `${q.f === 'k' ? `<span lang="de">${esc(q.it.de)}</span>` : `<span lang="de">${MQ_F[q.f]}</span> <span lang="la">${esc(mqName(q.m))}</span>`} → <b lang="de">${esc(q.opts[q.ans])}</b>`;
+// Klinik (Sport, Pathologie, Symptome) in der Muskel-Lektion + Knopf zur Runde
+function muscleKlinikHtml(s) {
+  const items = klinikOf(s.id), set = mqSetOf(mqAllSets(), s.id);
+  const grp = (typ) => {
+    const x = items.filter((k) => k.typ === typ);
+    return x.length ? `<div style="margin-top:6px"><b lang="de">${MQ_K[typ]}</b>${x.map((k) => `<div lang="de" style="margin-top:2px">• ${esc(k.de)}${k.x ? ` <b>(${esc(k.x)})</b>` : ''}</div><div class="muted" style="margin-left:10px">${esc(tx(k))}</div>`).join('')}</div>` : '';
+  };
+  return `${items.length ? `<div class="klinik small">${grp('sport')}${grp('path')}${grp('sym')}</div>` : ''}
+      ${set ? `<a class="btn ghost block" style="margin-top:10px" href="#/3d?quiz=m-${set.key}">${t('mq.btn', { name: esc(set.de) })}</a>` : ''}`;
+}
+
 const pqCm = (d) => dec((d * 100).toFixed(1)) + ' cm';
 
 // Faire Toleranz: nie mehr als 60 % des Abstands zum nächsten anderen Punkt der Runde (mind. 1,2 cm),
@@ -1736,11 +1796,14 @@ function pqBehind(best, hit, ray) {
 function onQuizTap(hit, ray) {
   if (!pq || pq.answer || pq.k >= pq.qs.length) return;
   const q = pq.qs[pq.k];
+  if (q.kind === 'mc') return; // Auswahlfrage: Antwort über die Knöpfe
   let best = null;
   for (const l of q.ans) {
     const r = pqJudge(l, hit, ray);
     if (!best || r.d < best.d || (r.ok && !best.ok)) best = { ...r, l };
   }
+  // Fläche auf der Vorder- bzw. Rückseite eines dünnen Knochens (Kreuzbein): nur von der richtigen Seite aus werten
+  if (best.ok && best.l.face && (best.l.face === 'front') !== (ray.direction.z < 0)) { toast(t('pq.otherSide')); return; }
   if (!hit && !best.ok) { toast(t('pq.tapBone')); return; }
   // Punkt liegt auf der anderen Seite des Knochens genau hinter dem Tipp → nicht werten, Modell drehen lassen
   if (!best.ok && hit && pqBehind(best, hit, ray)) { toast(t('pq.otherSide')); return; }
@@ -1781,13 +1844,15 @@ function nextPoint() {
   if (pq.k >= pq.qs.length) {
     const r = pq.results.filter((x) => x.ok).length;
     const d = store.day();
-    d.lmQuiz = { r: Math.max(r, (d.lmQuiz || {}).r || 0), n: pq.results.length };
+    const key = pq.mq ? 'mq' : 'lmQuiz';
+    d[key] = { r: Math.max(r, (d[key] || {}).r || 0), n: pq.results.length };
     store.save();
   }
   renderPointQuizSheet();
 }
 
 function pqPrompt(q) {
+  if (q.kind === 'mc') return mqPrompt(q);
   if (q.kind === 'point') {
     const l = q.ans[0];
     return `<h2 style="margin:4px 0 0;font-size:18px" lang="la">${esc(l.la)}</h2>
@@ -1807,55 +1872,61 @@ function renderPointQuizSheet() {
   const n = pq.qs.length;
   sheet.classList.toggle('pq-end', pq.k >= n);
   const close = `<button class="close" aria-label="${t('close')}">✕</button>`;
+  const title = pq.mq ? `💪 <span lang="de">${esc(pq.mq.de)}</span>` : t('pq.title');
   let body;
   if (pq.k >= n) {
     const r = pq.results.filter((x) => x.ok).length;
     const wrong = pq.results.filter((x) => !x.ok).map((x) => x.q);
-    body = `${close}<div class="eyebrow">${t('pq.title')} · ${t('pq.result')}</div>
+    body = `${close}<div class="eyebrow">${title} · ${t('pq.result')}</div>
       <h2 style="margin:6px 0 0;font-size:22px">${t('pq.nCorrect', { r, n })} ${r === n ? '🎉' : r >= n * 0.7 ? '👍' : '💪'}</h2>
       <div class="muted small">${t(r === n ? 'pq.all' : r >= n * 0.7 ? 'pq.good' : 'pq.more')}</div>
-      ${wrong.length ? `<div class="small" style="margin-top:10px"><b>${t('yourWrong')}</b></div><div class="small" style="margin-top:4px">${wrong.map((q) => `<div style="margin:4px 0">• ${q.kind === 'point' ? `<b lang="la">${esc(shortLa(q.ans[0]))}</b> <span class="muted">· ${esc(tx(q.ans[0]))}</span>` : `<span lang="de">${q.kind === 'o' ? 'Ursprung' : 'Ansatz'}</span> ${esc(q.m.la.replace(/\s*\(.*\)$/, ''))} → <b lang="la">${q.ans.map((l) => esc(shortLa(l))).join(', ')}</b>`}</div>`).join('')}</div>` : ''}
+      ${wrong.length ? `<div class="small" style="margin-top:10px"><b>${t('yourWrong')}</b></div><div class="small" style="margin-top:4px">${wrong.map((q) => `<div style="margin:4px 0">• ${q.kind === 'mc' ? mqWrongLine(q) : q.kind === 'point' ? `<b lang="la">${esc(shortLa(q.ans[0]))}</b> <span class="muted">· ${esc(tx(q.ans[0]))}</span>` : `<span lang="de">${q.kind === 'o' ? 'Ursprung' : 'Ansatz'}</span> ${esc(q.m.la.replace(/\s*\(.*\)$/, ''))} → <b lang="la">${q.ans.map((l) => esc(shortLa(l))).join(', ')}</b>`}</div>`).join('')}</div>` : ''}
       <div class="grid2" style="margin-top:10px">
         ${wrong.length ? `<button class="btn ghost" id="pqRetry">${t('retryWrong')}</button>` : `<button class="btn plain" id="pqExit">${t('finish')}</button>`}
         <button class="btn" id="pqAgain">${t('pq.again')}</button>
       </div>
       ${wrong.length ? `<button class="btn plain block" id="pqExit" style="margin-top:8px">${t('finish')}</button>` : ''}
-      <div class="small muted" style="margin-top:10px">${t('pq.otherSets')}</div>${pqSetChips(pq.set)}`;
+      <div class="small muted" style="margin-top:10px">${t(pq.mq ? 'mq.sets' : 'pq.otherSets')}</div>${pq.mq ? mqSetChips(pq.mq.key) : pqSetChips(pq.set)}`;
   } else {
     const q = pq.qs[pq.k];
     const a = pq.answer;
     let fb = '';
-    if (a) {
+    if (a && q.kind === 'mc') fb = mqFeedback(q, a);
+    else if (a) {
       const where = q.ans.map((l) => `<b lang="la">${esc(shortLa(l))}</b>`).join(', ');
       fb = a.ok
         ? `<div class="pq-fb ok">${t('pq.ok')} ${a.hitLm && q.ans.length > 1 ? `<b lang="la">${esc(shortLa(a.hitLm))}</b> · ` : ''}<span class="muted">${t('pq.dist', { d: pqCm(a.d) })}</span></div>`
         : `<div class="pq-fb bad">${a.skipped ? '' : a.other ? t('pq.wrongOther', { x: `<b lang="la">${esc(shortLa(a.other))}</b>` }) : a.d < 1 ? t('pq.wrongD', { d: pqCm(a.d) }) : t('pq.wrongX')}${t(q.ans.length > 1 ? 'pq.rights' : 'pq.right')}: ${where} ${t('pq.marked')}</div>`;
       if (q.kind !== 'point') fb += `<div class="muted small" style="margin-top:4px">${q.ans.map((l) => `<span lang="de">${esc(l.de)}</span>`).join(' · ')}</div>`;
     }
-    body = `${close}<div class="stepper"><span class="eyebrow" style="flex:1">${t('pq.title')} · ${pq.k + 1}/${n}</span><span class="muted small">${pq.results.filter((x) => x.ok).length} ✓</span></div>
+    body = `${close}<div class="stepper"><span class="eyebrow" style="flex:1">${title} · ${pq.k + 1}/${n}</span><span class="muted small">${pq.results.filter((x) => x.ok).length} ✓</span></div>
       ${pqPrompt(q)}
       ${fb}
       <div class="grid2" style="margin-top:8px">
         ${a ? '<span></span>' : `<button class="btn plain" id="pqSkip">${t('pq.skip')}</button>`}
-        ${a ? `<button class="btn" id="pqNext">${pq.k + 1 < n ? t('next') : t('pq.resultBtn')}</button>` : `<span class="muted small" style="align-self:center">${t('pq.tapHint')}</span>`}
+        ${a ? `<button class="btn" id="pqNext">${pq.k + 1 < n ? t('next') : t('pq.resultBtn')}</button>` : `<span class="muted small" style="align-self:center">${t(q.kind === 'mc' ? 'mq.pick' : 'pq.tapHint')}</span>`}
       </div>
-      ${pq.k === 0 && !a ? `<details class="small" style="margin-top:6px"><summary class="muted">${t('pq.otherSets')} ${t('pq.set.' + pq.set)}</summary>${pqSetChips(pq.set)}</details>` : ''}`;
+      ${pq.k === 0 && !a ? (pq.mq ? `<details class="small" style="margin-top:6px"><summary class="muted">${t('mq.sets')}</summary>${mqSetChips(pq.mq.key)}</details>`
+        : `<details class="small" style="margin-top:6px"><summary class="muted">${t('pq.otherSets')} ${t('pq.set.' + pq.set)}</summary>${pqSetChips(pq.set)}</details>`) : ''}`;
   }
   sheet.innerHTML = body;
   $('.close', sheet).addEventListener('click', exitFocus);
   const on = (id, f) => { const b = $('#' + id, sheet); if (b) b.addEventListener('click', f); };
-  on('pqSkip', () => answerPoint(pq.qs[pq.k], false));
+  if (pq.answer && pq.answer.mc) sheet.scrollTop = sheet.scrollHeight; // Rückmeldung und „Weiter“ liegen unter den Optionen
+  on('pqSkip', () => (pq.qs[pq.k].kind === 'mc' ? answerMc(pq.qs[pq.k], -1) : answerPoint(pq.qs[pq.k], false)));
+  $$('[data-mqopt]', sheet).forEach((b) => b.addEventListener('click', () => answerMc(pq.qs[pq.k], Number(b.dataset.mqopt))));
+  $$('[data-mqset]', sheet).forEach((b) => b.addEventListener('click', () => startMuscleQuiz(b.dataset.mqset)));
   on('pqNext', nextPoint);
   on('pqExit', exitFocus);
-  on('pqAgain', () => startPointQuiz(pq.set));
+  on('pqAgain', () => (pq.mq ? startMuscleQuiz(pq.mq.key) : startPointQuiz(pq.set)));
   $$('[data-pqset]', sheet).forEach((b) => b.addEventListener('click', () => startPointQuiz(b.dataset.pqset)));
-  on('pqRetry', () => startPointQuiz(pq.set, pq.results.filter((x) => !x.ok).map((x) => x.q.id)));
+  on('pqRetry', () => { const ids = pq.results.filter((x) => !x.ok).map((x) => x.q.id); return pq.mq ? startMuscleQuiz(pq.mq.key, ids) : startPointQuiz(pq.set, ids); });
 }
 
 // ───── Quiz „Bağı bul“: ein Band am Modell antippen (Name oder Funktion gefragt) – Logik in ligquiz.js ─────
 let lq = null; // { set, qs, k, results, answer, moved }
 const ligName = (l) => l.la.replace(/\s*\(.*\)$/, '');
-const startQuiz3d = (name) => (/^lig(-|$)/.test(name || '') ? startLigQuiz(name.slice(4) || 'knie') : startPointQuiz(name));
+const startQuiz3d = (name) => (/^m-/.test(name || '') ? startMuscleQuiz(name.slice(2)) : /^lig(-|$)/.test(name || '') ? startLigQuiz(name.slice(4) || 'knie') : startPointQuiz(name));
 if (location.hostname === 'localhost') window.__lq = (set, only) => startLigQuiz(set, only);
 
 function startLigQuiz(set = 'knie', only = null) {

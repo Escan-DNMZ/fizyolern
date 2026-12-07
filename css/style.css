@@ -345,6 +345,11 @@ body.focus3d .hud-top .chips, body.focus3d .hud-top .slider, body.focus3d .searc
 .pq-fb.ok { background: var(--good-soft); color: var(--good); }
 .pq-fb.bad { background: var(--bad-soft); color: var(--bad); }
 .pq-fb.ok .muted { color: inherit; opacity: .8; }
+/* Kas turu: Auswahlknöpfe im 3D-Blatt */
+.mq-opts { display: grid; gap: 6px; margin-top: 8px; }
+.mq-opt { text-align: left; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 13.5px; line-height: 1.3; }
+.mq-opt.ok { background: var(--good-soft); border-color: var(--good); color: var(--good); }
+.mq-opt.bad { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); }
 .lm-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 /* ───── Sınav geri sayımı + Deneme sınavı ───── */
 .exam-card.soon { border: 2px solid var(--warn); }

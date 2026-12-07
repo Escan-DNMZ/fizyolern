@@ -37,6 +37,13 @@ export const LANDMARKS = [
     o: [], i: [] },
   { id: 'os_coccygis', la: 'Os coccygis', de: 'Steißbein', tr: 'Kuyruk sokumu (koksiks)', en: 'Tailbone (coccyx)', bone: 'sacrum', pos: [0, 0.8528, -0.0657], mid: true, approx: true,
     o: ['gluteus_maximus'], i: [] },
+  // Flächen (am Modell gemessen): Mitte der Außenfläche der Darmbeinschaufel, Rück- und Vorderseite des Kreuzbeins (face = nur von dieser Seite antippbar)
+  { id: 'facies_glutea', la: 'Facies glutea (Os ilium)', de: 'Gesäßfläche des Darmbeins (außen)', tr: 'İlium kanadının dış yüzü (gluteal yüz)', en: 'Gluteal surface of the ilium (outer side)', bone: 'os_coxae', pos: [0.106, 0.972, -0.008],
+    o: ['gluteus_medius', 'gluteus_minimus'], i: [], note: 'M. gluteus medius zwischen Linea glutea anterior und posterior, M. gluteus minimus darunter; hinter der Linea glutea posterior: M. gluteus maximus' },
+  { id: 'facies_dorsalis_sacri', la: 'Facies dorsalis (Os sacrum)', de: 'Rückfläche des Kreuzbeins', tr: 'Sakrumun arka yüzü', en: 'Back surface of the sacrum', bone: 'sacrum', pos: [0.022, 0.925, -0.0721], face: 'back',
+    o: ['gluteus_maximus'], i: [] },
+  { id: 'facies_pelvica_sacri', la: 'Facies pelvica (Os sacrum)', de: 'Vorderfläche des Kreuzbeins (zum Becken hin)', tr: 'Sakrumun ön (pelvise bakan) yüzü', en: 'Pelvic (front) surface of the sacrum', bone: 'sacrum', pos: [0.022, 0.915, -0.0647], face: 'front',
+    o: ['piriformis'], i: [] },
   { id: 'trochanter_major', la: 'Trochanter major', de: 'Großer Rollhügel', tr: 'Büyük trokanter', en: 'Greater trochanter', bone: 'femur', pos: [0.1502, 0.854, -0.0039],
     o: ['vastus_lateralis'], i: ['gluteus_medius', 'gluteus_minimus', 'piriformis', 'gemellus_superior', 'obturatorius_internus', 'gemellus_inferior'] },
   { id: 'trochanter_minor', la: 'Trochanter minor', de: 'Kleiner Rollhügel', tr: 'Küçük trokanter', en: 'Lesser trochanter', bone: 'femur', pos: [0.0913, 0.818, -0.015],

@@ -1,6 +1,6 @@
 // Service Worker: alle App-Dateien offline verfügbar machen.
 // Bei jeder Änderung an den Dateien VERSION erhöhen, damit Handys die neue Version laden.
-const VERSION = 'fizyolern-v83';
+const VERSION = 'fizyolern-v84';
 const FILES = [
   './',
   './index.html',
@@ -14,7 +14,7 @@ const FILES = [
   './js/i18n.js',
   './js/strings.js',
   './js/store.js',
-  './js/quizgen.js', './js/ligquiz.js', './js/theme.js', './js/stil.js', './js/stilview.js', './js/frage.js', './js/frageview.js',
+  './js/quizgen.js', './js/ligquiz.js', './js/muskelquiz.js', './js/data/klinik.js', './js/theme.js', './js/stil.js', './js/stilview.js', './js/frage.js', './js/frageview.js',
   './js/lessons.js',
   './js/faecher.js',
   './js/anatomy3d.js',
