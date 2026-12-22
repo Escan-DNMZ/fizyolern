@@ -236,6 +236,11 @@ input[type=text], input[type=search], input[type=number], input[type=password] {
   display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; overflow-y: auto;
 }
 .face.back { transform: rotateY(180deg); }
+/* langer Inhalt: über auto-Ränder zentrieren, sonst ist der Anfang beim Scrollen nicht erreichbar */
+.face { justify-content: flex-start; }
+.face > :nth-child(1 of :not(.tag)) { margin-top: auto; }
+.face > :last-child { margin-bottom: auto; }
+.face.front:has(.tag) { padding-top: 48px; }
 .face .big { font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
 .face .sub { color: var(--muted); margin-top: 8px; font-size: 15px; }
 .face .tag { position: absolute; top: 14px; left: 16px; }
@@ -439,3 +444,8 @@ details.ck-sec[open] > summary::before { transform: rotate(90deg); }
 .good-text { color: var(--good); margin: 2px 0; }
 .bad-text { color: var(--bad); margin: 2px 0; }
 #faWrite textarea { min-height: 70px; }
+
+/* Konu tekrarı */
+.konu-miss { margin-top: 12px; font-size: 15px; line-height: 1.45; }
+.list .konu-fact { align-items: flex-start; }
+#konuTerms .kw:not(.hit):not(.miss) { background: var(--accent-soft); }

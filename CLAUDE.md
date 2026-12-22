@@ -38,6 +38,7 @@ Escan nutzt sie täglich auf dem iPhone (Start: 15.10.2026). Die Prüfungen sind
 - Neue Fragen kommen **nur** aus der Notion-Datenbank „FizyoLern Sorular“ (bzw. Fragen/Questions). Die App erzeugt keine Fragen aus Notizen.
 - Ein Fehler gilt als gelernt nach **2 verschiedenen Tagen** richtig. Fällige Fehler haben feste Plätze im Morgentest.
 - Tests dürfen **neue Themen nicht** wegen Fehlerwiederholung vernachlässigen – neue Themen des Tages müssen vorkommen.
+- Heute-Seite: „Günün konu tekrarı“ (`js/konu.js`) statt täglicher ✗-Karten – Escan fand die knappen Karten unverständlich. Fehler werden dort neben der passenden Kernaussage gezeigt; die ✗-Karten bleiben unter Kartlar.
 - Berichte: Gesamtzahlen seit Start klar von „heute falsch“ trennen. Immer berücksichtigen, dass die App erst seit 15.10.2026 läuft.
 - Fächernamen exakt: Anatomie, Physiologie, PT Grundlagen, PT Befund, O/C, Trainingslehre, KMT, Hygiene, PPS.
 

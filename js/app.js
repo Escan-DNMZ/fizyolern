@@ -21,6 +21,7 @@ import { LIG3D } from './data/lig3d.js';
 import { partLatin } from './data/boneparts.js';
 import { mqSets, mqSetOf, mqQuestions, mqBuild, mqProgress, mqNextSet, mqName } from './muskelquiz.js';
 import { KLINIK, klinikOf } from './data/klinik.js';
+import { pickKonu, pickFacts, pickQuestions, keyTerms, konuHistory, mistakesByLesson, matchMistake, buildIndex, mistakeText, KONU_QS } from './konu.js';
 import { LQ_SETS, lqLigs, lqAnswer, lqBuild, lqJudge, lqTapped, lqNamed, lqSetOf } from './ligquiz.js';
 import { todaysWords, weekWords, markKnown, recordWord, questionFor, checkTyped, typeLabel, WORDS_PER_DAY } from './words.js';
 import * as M3 from './data/muscle3d.js';
@@ -225,6 +226,7 @@ const routes = {
   ayarlar: { title: 'route.ayarlar', tab: null, render: renderSettings, back: '#/bugun' },
   rapor: { title: 'route.rapor', tab: 'bugun', render: () => renderReport(view, toast), back: '#/bugun' },
   kelime: { title: 'route.kelime', tab: 'bugun', render: renderWordSession, back: '#/bugun' },
+  konu: { title: 'route.konu', tab: 'bugun', render: renderKonu, back: '#/bugun' },
   donus: { title: 'route.donus', tab: 'bugun', render: renderDonus, back: '#/bugun' },
   oku: { title: 'route.oku', tab: 'bugun', render: renderReading, back: '#/donus' },
   cumartesi: { title: 'route.cumartesi', tab: 'bugun', render: renderSaturday, back: '#/bugun' },
@@ -282,9 +284,7 @@ function renderToday() {
   const due = store.dueCount(vocabCards) + ['muscles', 'ters', 'bones', 'joints'].reduce((n, k) => n + store.dueCount(deckCards(k)), 0);
 
   const plan = todayPlan();
-  const fehlerCards = deckCards('fehler');
-  // höchstens 20 Fehlerkarten pro Tag (wie in der Kartensitzung)
-  const fehlerOpen = Math.min(fehlerCards.filter((c) => store.isNew(c.id) || store.isDue(c.id)).length, Math.max(0, FEHLER_PER_DAY - (d.fehlerSeen || []).length));
+  const konu = konuToday();
   const odevOpen = deckCards('odev').filter((c) => store.isNew(c.id) || store.isDue(c.id)).length;
   const ps = pruefState();
   const tasks = [
@@ -298,8 +298,8 @@ function renderToday() {
     ...([{ done: !!d.lmQuiz, label: `${t('task.lmQuiz')} ${d.lmQuiz ? `<span class="muted">${d.lmQuiz.r}/${d.lmQuiz.n}</span>` : `<span class="muted">${t('task.lmQuizSub')}</span>`}`, href: '#/3d?quiz=pelvis' }]),
     // „Kas turu“: Muskelgruppe, die noch nicht sitzt (Ursprung/Ansatz antippen, Fakten, Klinik)
     ...(() => { const ms = mqToday(); return ms ? [{ done: !!d.mq, label: `${t('task.mq', { name: esc(ms.de) })} ${d.mq ? `<span class="muted">${d.mq.r}/${d.mq.n}</span>` : `<span class="muted">${t('task.mqSub')}</span>`}`, href: `#/3d?quiz=m-${ms.key}` }] : []; })(),
-    // erledigte Aufgabe bleibt (abgehakt) stehen, statt zu verschwinden
-    ...(fehlerOpen || (d.fehlerSeen || []).length ? [{ core: true, done: !fehlerOpen, label: `${t('task.fehler')} <span class="muted">(${t('n.cards', { n: fehlerOpen })})</span>`, href: '#/oturum/fehler' }] : []),
+    // Günün konu tekrarı statt der ✗-Karten (die liegen weiter unter Kartlar)
+    ...(konu ? [{ core: true, done: konuDone(), label: `${t('task.konu', { name: esc(konu.title) })} <span class="muted">${konuDone() ? `${d.konu.r}/${d.konu.n}` : t('task.konuSub')}</span>`, href: '#/konu' }] : []),
     // Morgentest: Fächer aus dem Wochenplan + Fächer mit Prüfung in ≤ 7 Tagen (📝)
     ...(morningKat()
       ? [{ core: true, done: !!d.morning, label: t('task.morning', { list: esc(morningFaecher().map((f) => (examFaecher(7).includes(f) ? '📝 ' + f : f)).join(' + ')) }), href: `#/test?kat=${encodeURIComponent(morningKat())}` }] : []),
@@ -657,6 +657,7 @@ function renderLessonNote([id]) {
         ${l.mcq.length ? `<a class="btn" href="#/test?kat=${encodeURIComponent('Lektion: ' + l.id)}">${t('note.test', { n: l.mcq.length })}</a>` : ''}
         ${notionLink(l.id) && NOTION_URL.test(notionLink(l.id)) ? `<a class="btn ghost" href="${esc(notionLink(l.id))}" target="_blank" rel="noopener noreferrer">${t('note.openNotion')}</a>` : ''}
       </div>
+      ${l.kern.length >= 3 && l.mcq.length >= 3 ? `<a class="btn ghost block" style="margin-top:10px" href="#/konu/${encodeURIComponent(l.id)}">${t('konu.btn')}</a>` : ''}
       ${l.fach === 'PT Befund' ? `<a class="btn ghost block" style="margin-top:10px" href="#/vaka">${t('vaka.btn')}</a>` : ''}
       ${l.fach === 'Anatomie' && /femur/i.test(l.title) ? `<a class="btn ghost block" style="margin-top:10px" href="#/3d?quiz=femur">${t('pq.femurBtn')}</a>` : ''}
       ${hasChecklist(l.fach) ? `<a class="btn ghost block" style="margin-top:10px" href="#/ck/${encodeURIComponent(l.fach)}">📋 ${t('ck.open')}</a>` : ''}
@@ -668,6 +669,110 @@ function renderLessonNote([id]) {
     <div class="list">${l.vocab.map((v) => `<div><span class="grow"><b lang="de">${esc(v.de)}</b><div class="small">${esc(vocabTr(v))}</div></span>${say(v.de)}</div>`).join('')}</div>
     <a class="btn ghost block" href="#/oturum/${encodeURIComponent('ders:' + l.fach)}">${t('note.studyTerms')}</a>
   `;
+}
+
+// ───────────────────────── Günün konu tekrarı ─────────────────────────
+// Lektion des Tages (js/konu.js): 1. lesen · 2. in eigenen Worten erklären · 3. kurzer Test. Ersetzt die ✗-Karten auf der Heute-Seite.
+let konuDraft = { les: '', text: '', said: [] };
+const lessonById = (id) => LESSONS.find((l) => l.id === id);
+
+function konuToday() {
+  const d = store.day();
+  if (d.konu && lessonById(d.konu.les)) return lessonById(d.konu.les);
+  const l = pickKonu(LESSONS, {
+    today: store.today(), days: store.get().days, quiz: store.get().quiz,
+    mistakes: mistakesByLesson(fehlerList(), LESSONS), qids: (x) => lessonMcq(x).map((q) => q.id),
+    exam: examFaecher(14), school: todayFaecher(),
+  });
+  if (!l) return null;
+  d.konu = { les: l.id };
+  store.save();
+  return l;
+}
+const konuDone = () => { const k = store.day().konu; return !!(k && k.n > 0); };
+
+const mistakeHtml = (f) => (f.seg ? cleanSegments(f.seg).map((x) => (x.b ? `<b>${esc(x.t)}</b>` : esc(x.t))).join('') : esc(mistakeText(f)));
+
+function renderKonu([id]) {
+  const d = store.day();
+  // andere Lektion von Hand gewählt (Knopf in den Ders notları): gilt für heute, solange heute noch nichts abgeschlossen ist
+  if (id && lessonById(id) && !(d.konu && d.konu.les === id) && !konuDone()) { d.konu = { les: id }; store.save(); }
+  const l = (id && lessonById(id)) || konuToday();
+  if (!l) { view.innerHTML = `<p class="empty">${t('lessons.none')}</p>`; return; }
+  if (konuDraft.les !== l.id) konuDraft = { les: l.id, text: '', said: [] };
+  const own = mistakesByLesson(fehlerList().filter((f) => f.fach === l.fach), LESSONS)[l.id] || [];
+  const past = Object.fromEntries(Object.entries(store.get().days).filter(([k]) => k < store.today()));
+  const facts = pickFacts(l, own, (konuHistory(past)[l.id] || { n: 0 }).n);
+  const terms = keyTerms(l, facts);
+  const loose = own.filter((m) => !facts.includes(m.kern));
+  const head = (n) => `
+    <div class="card">
+      <div class="eyebrow" lang="de">${esc(l.fach)}</div>
+      <h2 lang="de">${esc(l.title)}</h2>
+      <div class="muted small">${t('konu.step', { n })} · ${t('konu.s' + n)}</div>
+    </div>`;
+  const wrongBox = (m) => `<div class="explain konu-miss"><span class="small">${t('konu.miss')}</span><div lang="de">${mistakeHtml(m.f)}</div></div>`;
+
+  const read = () => {
+    view.scrollTop = 0;
+    view.innerHTML = `${head(1)}
+      ${facts.map((i) => `<div class="card read-card"><div lang="de">${esc(l.kern[i].de)} ${say(l.kern[i].de)}</div><div class="muted">${flagFor(l.kern[i])} ${esc(tx(l.kern[i]))}</div>${own.filter((m) => m.kern === i).map(wrongBox).join('')}${btn3d(l.kern[i].de, { style: 'margin-top:10px', block: false })}</div>`).join('')}
+      ${loose.length ? `<div class="card">${loose.map(wrongBox).join('')}</div>` : ''}
+      <button class="btn block" id="konuNext">${t('konu.toExplain')}</button>
+      <div class="grid2" style="margin-top:8px"><a class="btn plain" href="#/not/${encodeURIComponent(l.id)}">${t('konu.all')}</a><a class="btn plain" href="#/dersler">${t('konu.other')}</a></div>`;
+    $('#konuNext').addEventListener('click', explain);
+  };
+
+  const explain = () => {
+    view.scrollTop = 0;
+    view.innerHTML = `${head(2)}
+      <div class="card">
+        <p style="margin-top:0">${t('konu.explain')}</p>
+        ${terms.length ? `<div class="muted small">${t('konu.terms')}</div><div id="konuTerms" lang="de">${terms.map((w) => `<span class="kw">${esc(w)}</span>`).join('')}</div>` : ''}
+        <textarea id="konuText" lang="de" rows="5" style="margin-top:10px" placeholder="${t('konu.ph')}">${esc(konuDraft.text)}</textarea>
+        <button class="btn block" id="konuCmp" style="margin-top:10px">${t('konu.compare')}</button>
+        <button class="btn plain block" id="konuBack" style="margin-top:8px">${t('konu.back')}</button>
+      </div>
+      <div id="konuRes"></div>`;
+    $('#konuText').addEventListener('input', (e) => { konuDraft.text = e.target.value; });
+    $('#konuBack').addEventListener('click', read);
+    $('#konuCmp').addEventListener('click', () => {
+      const text = konuDraft.text.trim();
+      // nur wer geschrieben hat, bekommt die Fachbegriffe geprüft (laut erklärt = selbst abhaken)
+      if (text && terms.length) $('#konuTerms').innerHTML = terms.map((w) => { const hit = containsFuzzy(text, w); return `<span class="kw ${hit ? 'hit' : 'miss'}">${hit ? '✓' : '✗'} ${esc(w)}</span>`; }).join('');
+      $('#konuRes').innerHTML = `
+        <div class="section-title">${t('konu.said')}</div>
+        <div class="list">${facts.map((i) => `<button class="konu-fact" data-fact="${i}" aria-pressed="${konuDraft.said.includes(i)}"><span class="check ${konuDraft.said.includes(i) ? 'done' : ''}">${konuDraft.said.includes(i) ? '✓' : ''}</span><span class="grow" lang="de">${esc(l.kern[i].de)}</span></button>`).join('')}</div>
+        <button class="btn block" id="konuQuiz" style="margin-top:12px">${t('konu.toQuiz', { n: Math.min(KONU_QS, l.mcq.length) })}</button>`;
+      $$('[data-fact]').forEach((b) => b.addEventListener('click', () => {
+        const i = +b.dataset.fact, on = !konuDraft.said.includes(i);
+        konuDraft.said = on ? [...konuDraft.said, i] : konuDraft.said.filter((x) => x !== i);
+        b.setAttribute('aria-pressed', on);
+        $('.check', b).className = 'check' + (on ? ' done' : '');
+        $('.check', b).textContent = on ? '✓' : '';
+      }));
+      $('#konuQuiz').addEventListener('click', () => {
+        // nicht erklärte Aussagen zuerst abfragen; alles gesagt → alle gelesenen
+        const open = facts.filter((i) => !konuDraft.said.includes(i));
+        const qs = pickQuestions(lessonMcq(l), { quiz: store.get().quiz, facts: (open.length ? open : facts).map((i) => l.kern[i].de) }).map(prepare);
+        startQuiz({ qs, i: 0, right: 0, wrong: [], finished: false, cat: KONU_CAT + l.id });
+        location.hash = '#/test';
+      });
+      $('#konuRes').scrollIntoView({ behavior: 'smooth' });
+    });
+  };
+  read();
+}
+const KONU_CAT = 'Konu: ';
+
+// Rückseite einer ✗-Karte: passende Kernaussage mit Übersetzung und Weg zur ganzen Lektion
+function mistakeContext(id) {
+  const f = fehlerList().find((x) => x.id === id);
+  const m = f && matchMistake(f, buildIndex(LESSONS));
+  const l = m && lessonById(m.les);
+  if (!l) return '';
+  const k = l.kern[m.kern];
+  return `<div class="explain" style="margin-top:12px;text-align:left">${k ? `<div lang="de">${esc(k.de)}</div><div class="muted small" style="margin-top:4px">${flagFor(k)} ${esc(tx(k))}</div>` : ''}<a class="btn ghost small" style="margin-top:8px" href="#/not/${encodeURIComponent(l.id)}">${t('konu.open')}</a></div>`;
 }
 
 // ───────────────────────── Günün kelimeleri ─────────────────────────
@@ -887,7 +992,7 @@ function donusInfo() {
   const fs = todayFaecher();
   const st = d.donus || {};
   const wrong = (d.wrong || []).filter((id) => !id.startsWith('lm:')).length; // 3D-Quiz läuft nicht im Test
-  const fehlerCards = deckCards('fehler:' + fs.join(',')).filter((c) => store.isNew(c.id) || store.isDue(c.id)).length;
+  const konu = konuToday();
   const odevOpen = deckCards('odev').filter((c) => store.isNew(c.id) || store.isDue(c.id)).length;
   const lessons = readingLessons(fs);
   const kern = lessons.reduce((n, l) => n + l.kern.length, 0);
@@ -895,7 +1000,7 @@ function donusInfo() {
   const steps = [
     // Test „Hatalar: bugün“ fragt höchstens 30 Fragen
     { key: 'hatalar', icon: '❌', title: t('don.hatalar'), sub: wrong ? `${t('don.hatalarSub', { n: wrong })}${wrong > 30 ? t('don.max30') : ''}` : t('don.noWrong'), min: Math.ceil(Math.min(wrong, 30) * 1.5), href: '#/test?kat=' + encodeURIComponent('Hatalar: bugün'), empty: !wrong },
-    { key: 'fehler', icon: '✗', title: t('don.fehler'), sub: fs.length ? `${t('n.cards', { n: fehlerCards })} · ${fs.join(' + ')}` : t('don.noClass'), min: fehlerCards, href: '#/oturum/' + encodeURIComponent('fehler:' + fs.join(',')), empty: !fehlerCards },
+    { key: 'konu', icon: '📘', title: t('don.konu'), sub: konu ? konu.title : t('lessons.none'), min: 10, href: '#/konu', done: konuDone(), empty: !konu },
     ...(odevOpen ? [{ key: 'odev', icon: '📌', title: t('don.odev'), sub: `${t('n.cards', { n: odevOpen })} · ${[...new Set(myOdev().map((f) => f.odev))].join(', ')}`, min: Math.ceil(Math.min(odevOpen, 20) * 0.75), href: '#/oturum/odev' }] : []),
     { key: 'kelime', icon: '🔤', title: t('don.words'), sub: t('don.wordsSub', { n: WORDS_PER_DAY }), min: 8, href: '#/kelime/donus', done: !!d.wordsReturn },
     { key: 'notlar', icon: '📖', title: t('don.notes'), sub: lessons.length ? t('don.notesSub', { n: lessons.length, k: kern, q: Math.max(5, Math.min(neu, DONUS_MAX)) }) + (neu ? t('don.newQs', { n: neu }) : '') : t('don.noNotes'), min: lessons.length ? Math.ceil(kern * 0.75) + 6 : 0, href: '#/oku', empty: !lessons.length },
@@ -1081,6 +1186,11 @@ function renderQuizEnd() {
   const plan = todayPlan();
   if (morningKat() && quiz.cat === morningKat() && quiz.qs.length) { store.day().morning = true; store.save(); }
   if (quiz.cat === 'Hatalar: bugün') markDonus('hatalar');
+  // Konu tekrarı: zählt erst nach dem ganzen Kurztest (nicht nach einem Abbruch); das erste Ergebnis des Tages bleibt
+  if ((quiz.cat || '').startsWith(KONU_CAT)) {
+    const les = quiz.cat.slice(KONU_CAT.length);
+    if (quiz.qs.length >= 3 && Object.keys(quiz.answers || {}).length >= quiz.qs.length && !konuDone()) { store.day().konu = { les, r: quiz.right, n: quiz.qs.length }; store.save(); }
+  }
   { const ps = pruefState(); if (ps && ps.todayKat && quiz.cat === ps.todayKat && quiz.qs.length) { store.day().pruef = { r: quiz.right, n: quiz.qs.length }; store.save(); } }
   if (quiz.donus) markDonus('test');
   const n = quiz.qs.length;
@@ -1326,7 +1436,7 @@ function renderCardSession([deckId]) {
     <div class="flash ${session.flipped ? 'flipped' : ''}" id="flash">
       <div class="flash-inner">
         <div class="face front"><span class="badge tag">${esc(card.tag)}</span><div class="big">${escGap(card.front)}</div>${deFront ? say(card.de || card.front) : ''}${card.frontSub ? `<div class="sub">${esc(card.frontSub)}</div>` : ''}<div class="sub" style="margin-top:24px">${t('cards.tap')}</div></div>
-        <div class="face back${card.parts ? ' multi' : ''}">${deFront ? '' : say(card.de)}${card.back}${btn3d(card.front + ' ' + card.back.replace(/<[^>]+>/g, ' '), { style: 'margin-top:12px', stop: true, block: false })}</div>
+        <div class="face back${card.parts ? ' multi' : ''}">${deFront ? '' : say(card.de)}${card.back}${card.id.startsWith('fx:') && !deckId.startsWith('odev') ? mistakeContext(card.id) : ''}${btn3d(card.front + ' ' + card.back.replace(/<[^>]+>/g, ' '), { style: 'margin-top:12px', stop: true, block: false })}</div>
       </div>
     </div>
     <div id="rateBox" ${session.flipped ? '' : 'hidden'}>

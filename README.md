@@ -105,14 +105,15 @@ The project shows how someone with a clear idea and deep knowledge of a field ca
 ### 1. A plan for every day (*Bugün* = Today)
 - Today's and tomorrow's classes, read from my weekly timetable in Notion. If several weeks are planned ahead, the right one is picked by date.
 - **One thing at a time.** The screen greets you, shows a progress bar and the streak, and then exactly one task as *Up next* (a large card). Below it: *Later* (the other required tasks), *If you have time* (optional ones) and *Done*.
-- **Required and optional tasks.** Required: exam topic test, homework cards, mistake cards, morning test for today's subjects, the 5 words of the day (morning and way home), the muscle and the bone of the day. Optional: "find the point" in 3D, extra card reviews, an essay question. The progress bar counts only the required ones, so the day's goal stays reachable. Without a morning test (no weekly plan), the 10 quiz questions are required instead.
+- **Required and optional tasks.** Required: exam topic test, homework cards, the topic review of the day, morning test for today's subjects, the 5 words of the day (morning and way home), the muscle and the bone of the day. Optional: "find the point" in 3D, extra card reviews, an essay question. The progress bar counts only the required ones, so the day's goal stays reachable. Without a morning test (no weekly plan), the 10 quiz questions are required instead.
+- **Topic review of the day** (*Konu tekrarı*). One lesson per day in three steps: read five key facts (with translation, and my own Notion mistakes shown right next to the fact they belong to), explain them in German in my own words using the listed terms, then a 5-question quiz. The lesson is chosen by open mistakes, weak questions, new topics, upcoming exams and today's subjects; a weak result comes back after 2 days, a good one after 14. Any lesson can be reviewed from its notes page. It replaced the daily mistake cards on the Today page, which were too short to learn from; the cards stay under *Kartlar*, now with the matching fact and a link to the lesson on the back. Logic: `js/konu.js`.
 - The muscle and the bone of the day are folded cards: tap to open the details.
 - **Weak topics:** the three topics with the lowest accuracy, each with a one-tap test.
 - **Learning-goal checklist** (optional, from Notion pages titled *Checkliste – <subject>*): the goals covered in class, with a self-rating (😊 🙂 😕 😵). The morning test uses only goals that were already covered.
 - The bone/joint of the day also lists its **important ligaments** (e.g. femur → Lig. iliofemorale, cruciate ligaments) with function and a word-root hint, plus one **ligament question of the day** (multiple choice, counts like a test answer), and a *🧊 see in 3D* link for each ligament. Data: `js/data/ligaments.js`.
 - **Way-home mode** (opens when the day's last class ends, read from the weekly plan; no classes that day = no way-home mode), steps that can each be skipped with one tap:
   1. today's wrong answers;
-  2. mistake cards for today's subjects;
+  2. the topic review of the day, if it is still open;
   3. homework;
   4. the same 5 words in a new question type;
   5. today's lesson notes in a large-print reading mode, followed by a 5-question mini test.
@@ -441,7 +442,7 @@ The app finds the pages by title. Titles work in **English, German or Turkish**.
 
 ```bash
 python -m http.server 8765          # then open http://localhost:8765
-for t in tools/test_*.mjs; do node $t; done   # all 18 test files (answer check, morning test, mistakes, ligaments on the bone model …)
+for t in tools/test_*.mjs; do node $t; done   # all test files (answer check, morning test, mistakes, ligaments on the bone model …)
 node tools/audit_content.mjs        # content audit of all questions and cards
 python tools/check_sw.py            # every file the app imports is in the offline cache
 python tools/bump_sw.py             # after any change, so phones load the new version
